@@ -16,5 +16,8 @@ struct contact_s {
 int contacts_identifiant_valide(const char *id);
 int contacts_chercher_id_ou_nom(annuaire_contacts_t *annuaire, const char *texte,
                                contact_t **contact);
+int contacts_inserer_cle(annuaire_contacts_t *annuaire, const char *contact_ou_nom,
+                        const char *id_cle, contact_type_cle_t type,
+                        const rsaKey_t *publique, bool depuis_sauvegarde);
 
 #endif

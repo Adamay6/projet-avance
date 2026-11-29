@@ -50,7 +50,8 @@ typedef enum {
     CMD_ERREUR_DOUBLON = -15,        /* identificateur deja present dans la table */
     CMD_ERREUR_MEMOIRE = -16,        /* allocation impossible */
     CMD_ERREUR_FORMAT = -17,         /* fichier de sauvegarde invalide ou clef par defaut differente */
-    CMD_ERREUR_INCONNUE = -18        /* commande inconnue */
+    CMD_ERREUR_INCONNUE = -18,       /* commande inconnue */
+    CMD_ERREUR_SIGNATURE = -19      /* signature invalide ou fichier modifié */
 } cmd_resultat_t;
 
 /*

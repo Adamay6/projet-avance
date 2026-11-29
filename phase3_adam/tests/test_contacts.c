@@ -71,7 +71,7 @@ int main(void)
 {
     annuaire_contacts_t a = {NULL}, b = {NULL}, garde = {NULL};
     rsaKey_t cle = {UINT64_C(65537), UINT64_C(18446743979220271189)};
-    rsaKey_t signature = {17, 3233}, copie = {42, 43};
+    rsaKey_t signature = {65537, UINT64_C(4295229443)}, copie = {42, 43};
     contact_cle_t infos_cle;
     const contact_infos_t *infos;
     unsigned char donnees[8192], avant[8192], apres[8192], modifie[8192];
@@ -114,8 +114,10 @@ int main(void)
     VERIFIER(contacts_ajouter_cle(&a, "alice", "a/b", CONTACT_CRYPT, &cle) == CONTACTS_ERREUR_IDENTIFIANT);
     VERIFIER(contacts_ajouter_cle(&a, "alice", "bad", CONTACT_CRYPT,
                                  &(rsaKey_t){0, 9}) == CONTACTS_ERREUR_PARAMETRE);
-    /* Une clef crypt doit servir aux blocs de 4 octets : N > 2^32 - 1. Pas de borne pour sign. */
+    /* Les clefs crypt et sign utilisent des blocs de 4 octets. */
     VERIFIER(contacts_ajouter_cle(&a, "alice", "petite", CONTACT_CRYPT,
+                                 &(rsaKey_t){3, UINT32_MAX}) == CONTACTS_ERREUR_PARAMETRE);
+    VERIFIER(contacts_ajouter_cle(&a, "alice", "petite", CONTACT_SIGN,
                                  &(rsaKey_t){3, UINT32_MAX}) == CONTACTS_ERREUR_PARAMETRE);
     VERIFIER(contacts_lire_cle(&a, "alice/petite", &infos_cle) == CONTACTS_ERREUR_INTROUVABLE);
     VERIFIER(contacts_lire_cle(&a, "alice/pro", &infos_cle) == 0);
@@ -125,7 +127,7 @@ int main(void)
     VERIFIER(contacts_resoudre(&a, "alice/pro", CONTACT_CRYPT, &copie) == 0);
     VERIFIER(copie.E == cle.E && copie.N == cle.N);
     VERIFIER(contacts_resoudre(&a, "alice/signature", CONTACT_SIGN, &copie) == 0);
-    VERIFIER(copie.E == 17 && copie.N == 3233);
+    VERIFIER(copie.E == signature.E && copie.N == signature.N);
     entree_clef_t entree = {.a_priv = true, .priv = {7, 9}};
     VERIFIER(contacts_resoudre_entree(&a, "alice/pro", &entree) == CMD_SUCCES);
     VERIFIER(strcmp(entree.id, "pro") == 0 && entree.type == CLEF_CRYPT);
@@ -219,6 +221,9 @@ int main(void)
     VERIFIER(commande(&b, "addcontact", 1, dora, "Durand\r\nÉlodie\r\nCollègue\r\n") == 0);
     VERIFIER(strcmp(contacts_trouver(&b, "dora")->prenom, "Élodie") == 0);
     VERIFIER(commande(&b, "addkeys", 1, dora, "travail\ncrypt\n10001\n100040003\n") == 0);
+    VERIFIER(commande(&b, "addkeys", 1, dora, "signe\nsign\n11\nca1\n") == CONTACTS_ERREUR_PARAMETRE);
+    VERIFIER(contacts_lire_cle(&b, "dora/signe", &infos_cle) == CONTACTS_ERREUR_INTROUVABLE);
+    VERIFIER(commande(&b, "addkeys", 1, dora, "signe\nsign\n10001\n100040003\n") == 0);
     VERIFIER(commande(&b, "show", 1, ref, "") == CONTACTS_COMMANDE_INCONNUE);
     VERIFIER(commande(&b, "modifycontact", 1, dora, "3\nChangé\n0\n") == 0);
     size_t taille_affichage = lire("affichage.txt", apres, sizeof apres - 1);
@@ -248,6 +253,23 @@ int main(void)
     VERIFIER(sauver("unique.bin", &unique) == 0);
     size_t taille_unique = lire("unique.bin", donnees, sizeof donnees);
     VERIFIER(taille_unique == 45);
+    /* Une ancienne clef sign (E = 17, N = 3233) reste dans la sauvegarde. */
+    memcpy(modifie, donnees, taille_unique);
+    modifie[28] = CONTACT_SIGN;
+    memset(modifie + 29, 0, 16);
+    modifie[29] = 17;
+    modifie[37] = 0xa1;
+    modifie[38] = 0x0c;
+    annuaire_contacts_t historique = {NULL};
+    VERIFIER(ecrire("ancienne.bin", modifie, taille_unique));
+    VERIFIER(charger("ancienne.bin", &historique) == 0);
+    VERIFIER(contacts_resoudre(&historique, "x/k", CONTACT_SIGN, &copie) == 0 &&
+             copie.E == 17 && copie.N == 3233);
+    VERIFIER(sauver("ancienne_copie.bin", &historique) == 0);
+    VERIFIER(lire("ancienne_copie.bin", apres, sizeof apres) == taille_unique &&
+             memcmp(apres, modifie, taille_unique) == 0);
+    contacts_liberer(&historique);
+
     memcpy(modifie, donnees, taille_unique);
     modifie[21] = 2;
     memcpy(modifie + taille_unique, donnees + 25, 20);

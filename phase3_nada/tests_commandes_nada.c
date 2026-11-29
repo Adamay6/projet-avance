@@ -217,7 +217,8 @@ static void test_contacts_v2(void) {
     VERIF(contacts_ajouter_cle(&annuaire, "bob", "pro", CONTACT_CRYPT, &moi_pub) == CONTACTS_SUCCES);
     VERIF(contacts_ajouter(&annuaire, "jean", "Dupuis", "Jean", "voisin du dessus") == CONTACTS_SUCCES);
     VERIF(contacts_ajouter_cle(&annuaire, "jean", "perso", CONTACT_CRYPT, &autre_pub) == CONTACTS_SUCCES);
-    VERIF(contacts_ajouter_cle(&annuaire, "jean", "signe", CONTACT_SIGN, &(rsaKey_t){ 17, 3233 }) == CONTACTS_SUCCES);
+    VERIF(contacts_ajouter_cle(&annuaire, "jean", "signe", CONTACT_SIGN,
+                              &(rsaKey_t){ 65537, UINT64_C(4295229443) }) == CONTACTS_SUCCES);
     table_clefs_t t = { e, 3, 3, &annuaire };
 
     uint8_t msg[] = "Message pour un contact";

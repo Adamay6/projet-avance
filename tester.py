@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile et teste les phases 1 a 3 avec Python et GCC ou Clang."""
+"""Compile et teste les phases 1 a 4 avec Python et GCC ou Clang."""
 
 import argparse
 import base64
@@ -30,6 +30,8 @@ INTERPRETE = ["phase3_interprete/interprete.c"]
 DIGEST = ["phase4_digest/" + nom + ".c" for nom in ("sha256", "sha256_utils", "digest", "certification")]
 CONTACTS_ADAM = ["phase3_adam/contacts.c", "phase3_adam/contacts_io.c",
                  "phase3_adam/contacts_commandes.c"]
+DIYPG = (RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA + INTERPRETE
+         + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c"] + DIGEST + ["phase4_adam/signature.c"])
 PROGRAMMES = {
     "test_phase1": COMMUN + ["phase1_adam/tests_chiffrement.c",
                            "phase1_loann/tests_base64.c",
@@ -46,15 +48,10 @@ PROGRAMMES = {
     "test_blocs_io": ["phase2_adam/tests/test_blocs_io.c"],
     "test_phase2_loann": BASE64 + GMP_RSA + FICHIERS_BLOCS +
                         ["phase2_loann/base64_v2.c", "tests/test_phase2_loann.c"],
-    "test_interprete": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA + INTERPRETE
-                       + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c",
-                                          "phase3_interprete/tests/test_interprete.c"] + DIGEST,
-    "diypg": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA + INTERPRETE
-             + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c", "phase3_interprete/main_diypg.c"]
-             + DIGEST,
-    "test_digest": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA + INTERPRETE
-                   + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c",
-                                      "phase4_digest/tests/test_digest.c"] + DIGEST,
+    "test_interprete": DIYPG + ["phase3_interprete/tests/test_interprete.c"],
+    "diypg": DIYPG + ["phase3_interprete/main_diypg.c"],
+    "test_digest": DIYPG + ["phase4_digest/tests/test_digest.c"],
+    "test_signatures": DIYPG + ["phase4_adam/tests/test_signatures.c"],
     "test_integration": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA
                         + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c",
                                            "tests/test_integration.c"],
@@ -66,9 +63,9 @@ PROGRAMMES = {
     "test_contacts_memoire": ["phase3_adam/tests/test_contacts_memoire.c"],
     "rejouer_contacts": CONTACTS_ADAM + ["phase3_adam/tests/rejouer_contacts.c"],
 }
-# Programmes des phases 2 et 3 qui ont besoin de la bibliotheque GMP.
+# Programmes qui ont besoin de la bibliotheque GMP.
 AVEC_GMP = {"test_gmp_rsa", "test_fichiers_blocs", "test_phase2_loann", "test_commandes_nada",
-            "test_integration", "test_interprete", "diypg", "test_digest"}
+            "test_integration", "test_interprete", "diypg", "test_digest", "test_signatures"}
 
 
 def configurer_affichage_utf8():
@@ -238,6 +235,7 @@ def tester():
     rejouer_scenario()
     lancer("test_digest", "phase4")
     verifier_digest(BUILD / "tests" / "phase4")
+    lancer("test_signatures", "phase4_adam")
     print("\nTous les tests de la phase 4 sont passes.", flush=True)
     lancer("test_integration", "integration")
     print("\nTous les tests d'integration sont passes.", flush=True)
