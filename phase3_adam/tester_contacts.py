@@ -44,7 +44,7 @@ def reference_python(chemin):
         contacts.append(contact)
     attendu = [
         {"id": "alice", "nom": "Évrard", "prenom": "Chloé", "commentaire": "modifié",
-         "cles": [("pro", 1, 65537, 18446743979220271189), ("signature", 2, 17, 3233)]},
+         "cles": [("pro", 1, 65537, 18446743979220271189), ("signature", 2, 65537, 4295229443)]},
         {"id": "bob", "nom": "Martin", "prenom": "Bob", "commentaire": "",
          "cles": [("pro", 1, 65537, 18446743979220271189)]},
         {"id": "charlie", "nom": "Martin", "prenom": "Charlie", "commentaire": "", "cles": []}

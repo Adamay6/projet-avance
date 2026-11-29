@@ -92,8 +92,8 @@ static int lire_contact(FILE *entree, annuaire_contacts_t *temporaire)
             (resultat = lire_nombre(entree, &cle.publique.E, 8)) != 0 ||
             (resultat = lire_nombre(entree, &cle.publique.N, 8)) != 0) return resultat;
         if (type != CONTACT_CRYPT && type != CONTACT_SIGN) return CONTACTS_ERREUR_FORMAT;
-        resultat = contacts_ajouter_cle(temporaire, infos.identifiant, cle.identifiant,
-                                       (contact_type_cle_t)type, &cle.publique);
+        resultat = contacts_inserer_cle(temporaire, infos.identifiant, cle.identifiant,
+                                       (contact_type_cle_t)type, &cle.publique, true);
         if (resultat != 0)
             return resultat == CONTACTS_ERREUR_MEMOIRE ? resultat : CONTACTS_ERREUR_FORMAT;
     }

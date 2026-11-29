@@ -159,9 +159,9 @@ const contact_infos_t *contacts_trouver(const annuaire_contacts_t *annuaire,
     return contact == NULL ? NULL : &contact->infos;
 }
 
-int contacts_ajouter_cle(annuaire_contacts_t *annuaire, const char *contact_ou_nom,
+int contacts_inserer_cle(annuaire_contacts_t *annuaire, const char *contact_ou_nom,
                         const char *id_cle, contact_type_cle_t type,
-                        const rsaKey_t *publique)
+                        const rsaKey_t *publique, bool depuis_sauvegarde)
 {
     contact_t *contact = NULL;
     contact_cle_noeud_t *cle, **fin;
@@ -172,8 +172,9 @@ int contacts_ajouter_cle(annuaire_contacts_t *annuaire, const char *contact_ou_n
     if (type != CONTACT_CRYPT && type != CONTACT_SIGN) return CONTACTS_ERREUR_TYPE;
     if (publique->N <= 1 || publique->E == 0 || publique->E >= publique->N)
         return CONTACTS_ERREUR_PARAMETRE;
-    /* Sinon crypt refuserait la clef plus tard (blocs de 4 octets : N > 2^32 - 1). */
-    if (type == CONTACT_CRYPT && publique->N <= UINT32_MAX) return CONTACTS_ERREUR_PARAMETRE;
+    /* Les anciennes sauvegardes peuvent contenir une petite clef sign. */
+    if (publique->N <= UINT32_MAX && (type == CONTACT_CRYPT || !depuis_sauvegarde))
+        return CONTACTS_ERREUR_PARAMETRE;
     resultat = contacts_chercher_id_ou_nom(annuaire, contact_ou_nom, &contact);
     if (resultat != 0) return resultat;
     for (fin = &contact->cles; *fin != NULL; fin = &(*fin)->suivant)
@@ -185,6 +186,13 @@ int contacts_ajouter_cle(annuaire_contacts_t *annuaire, const char *contact_ou_n
     cle->infos.publique = *publique;
     *fin = cle;
     return CONTACTS_SUCCES;
+}
+
+int contacts_ajouter_cle(annuaire_contacts_t *annuaire, const char *contact_ou_nom,
+                        const char *id_cle, contact_type_cle_t type,
+                        const rsaKey_t *publique)
+{
+    return contacts_inserer_cle(annuaire, contact_ou_nom, id_cle, type, publique, false);
 }
 
 int contacts_supprimer_cle(annuaire_contacts_t *annuaire, const char *reference)
@@ -289,7 +297,7 @@ const char *contacts_message_erreur(int resultat)
     switch (resultat) {
     case CONTACTS_SUCCES: return "Succès.";
     case CONTACTS_COMMANDE_INCONNUE: return "Commande non gérée par le module de contacts.";
-    case CONTACTS_ERREUR_PARAMETRE: return "Paramètre invalide (pour une clef crypt, N doit dépasser 2^32 - 1).";
+    case CONTACTS_ERREUR_PARAMETRE: return "Paramètre invalide (une clef crypt ou sign doit avoir N > 2^32 - 1 et 0 < E < N).";
     case CONTACTS_ERREUR_IDENTIFIANT: return "Identifiant ou référence contact/clef invalide.";
     case CONTACTS_ERREUR_INTROUVABLE: return "Contact ou clef introuvable.";
     case CONTACTS_ERREUR_DOUBLON: return "Cet identifiant existe déjà.";

@@ -58,7 +58,7 @@ const contact_infos_t *contacts_trouver(const annuaire_contacts_t *annuaire,
                                        const char *id);
 
 /* Un nom de famille doit identifier un seul contact ; l'identifiant est prioritaire.
- * Une clef crypt doit avoir N > 2^32 - 1 : le chiffrement par blocs de 4 octets l'exige. */
+ * Les clefs crypt et sign doivent avoir N > 2^32 - 1 pour les blocs de 4 octets. */
 int contacts_ajouter_cle(annuaire_contacts_t *annuaire, const char *contact_ou_nom,
                         const char *id_cle, contact_type_cle_t type,
                         const rsaKey_t *publique);

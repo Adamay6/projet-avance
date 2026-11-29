@@ -361,6 +361,8 @@ verifysign message.txt message.sig alice
 
 `signtext` signe le SHA-256 du fichier avec la clef privée `sign` et crée un fichier de signature en Base64. Le chemin de sortie doit être libre. `verifysign` utilise la clef publique `sign` et affiche `Signature valide.` si le digest correspond. Pour vérifier la signature reçue d'un contact, utiliser son identifiant `contact/clef`, ou le nom du contact s'il a une seule clef.
 
+`addkeys` exige un module `N` supérieur à 2^32 − 1 pour les clefs `crypt` et `sign`. Une clef `sign` trop petite présente dans une ancienne sauvegarde reste dans l'annuaire. Pour les nouvelles signatures, le contact peut fournir une clef publique créée avec `newkeys <id> sign`.
+
 Un dernier argument facultatif sert à chiffrer le digest avant la signature. À la signature, il désigne la clef publique `crypt` du destinataire, qui peut venir d'un contact. À la vérification, il désigne sa clef privée `crypt` locale. Exemple avec les deux paires dans le même interprète :
 
 ```text
