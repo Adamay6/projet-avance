@@ -17,7 +17,8 @@ static const char *nom_type(type_clef_t type) {
  * puis (V2) les contacts : "contact/clef", ou "contact" seul s'il n'a qu'une clef.
  * Une clef de contact est publique seulement (a_priv == false).
  */
-static int chercher_clef(const table_clefs_t *table, const char *ref, entree_clef_t *copie) {
+int table_resoudre(const table_clefs_t *table, const char *ref, entree_clef_t *copie) {
+    if (table == NULL || ref == NULL || copie == NULL) return RSA_ERREUR_PARAMETRE;
     const entree_clef_t *e = strchr(ref, '/') == NULL ? table_chercher(table, ref) : NULL;
     if (e != NULL) {
         *copie = *e;
@@ -37,7 +38,7 @@ int cmd_show(table_clefs_t *table, int argc, char **argv) {
         else if (argv[i] != NULL && strcmp(argv[i], "priv") == 0 && !priv) priv = true;
         else return CMD_ERREUR_SYNTAXE;
     }
-    int res = chercher_clef(table, argv[1], &e);
+    int res = table_resoudre(table, argv[1], &e);
     if (res != CMD_SUCCES) return res;
     if (priv && !e.a_priv) return CMD_ERREUR_PAS_DE_PRIVEE;   /* "priv" demande explicitement */
     bool sans_option = !pub && !priv;
@@ -53,7 +54,7 @@ int cmd_show(table_clefs_t *table, int argc, char **argv) {
 static int clef_crypt(table_clefs_t *table, int argc, char **argv, entree_clef_t *e) {
     if (table == NULL || argv == NULL) return RSA_ERREUR_PARAMETRE;
     if (argc != 4 || argv[1] == NULL || argv[2] == NULL || argv[3] == NULL) return CMD_ERREUR_SYNTAXE;
-    int res = chercher_clef(table, argv[3], e);
+    int res = table_resoudre(table, argv[3], e);
     if (res != CMD_SUCCES) return res;
     if (e->type != CLEF_CRYPT) return CMD_ERREUR_TYPE;
     return CMD_SUCCES;
@@ -78,7 +79,7 @@ int cmd_savepub(table_clefs_t *table, int argc, char **argv) {
     entree_clef_t e;
     if (table == NULL || argv == NULL) return RSA_ERREUR_PARAMETRE;
     if (argc != 3 || argv[1] == NULL || argv[2] == NULL) return CMD_ERREUR_SYNTAXE;
-    int res = chercher_clef(table, argv[1], &e);
+    int res = table_resoudre(table, argv[1], &e);
     if (res != CMD_SUCCES) return res;
     /* export_pubkey_b64 renvoie 0 ou -1 : -1 vient d'une ecriture impossible (parametres deja verifies) */
     return export_pubkey_b64(argv[2], &e.pub, nom_type(e.type)) == 0 ? CMD_SUCCES : RSA_ERREUR_FICHIER;

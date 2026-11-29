@@ -10,6 +10,7 @@
 #include "../phase2_nada/gmp_rsa.h"          /* gen_keys_gmp */
 #include "../phase2_adam/chiffrement_blocs.h"   /* chiffrement de la sauvegarde */
 #include "../phase3_nada/commandes_nada.h"   /* crypt, uncrypt, show, savepub */
+#include "../phase4_adam/signature.h"       /* signtext, verifysign */
 #include "../phase4_digest/certification.h"  /* certify, revoke (phase 4) */
 
 static const uint8_t signature_sauvegarde[8] = {'D', 'Y', 'S', 'A', 'V', 'E', '0', '1'};
@@ -214,6 +215,8 @@ static void aide(FILE *sortie) {
           "  addcontact <id> | modifycontact <id> | rmcontact <id>\n"
           "  addkeys <id ou nom>                   ajouter une clef publique a un contact\n"
           "  certify <keyid> | revoke <keyid>      requete de certification / revocation d'une clef\n"
+          "  signtext <filein> <keyid> <fileout> [<clef_crypt>]   signer un fichier\n"
+          "  verifysign <filein> <filesign> <keyid> [<clef_crypt>] verifier une signature\n"
           "<keyid> : clef de l'utilisateur, contact/clef, ou contact s'il n'a qu'une clef.\n", sortie);
 }
 
@@ -241,6 +244,12 @@ int interprete_executer(interprete_t *it, int argc, char **argv, FILE *entree, F
     if (strcmp(nom, "load") == 0) return cmd_save_load(it, argc, argv, 0);
     if (strcmp(nom, "certify") == 0) return cmd_certification(it, argc, argv, sortie, CERTIF_DECLARATION);
     if (strcmp(nom, "revoke") == 0) return cmd_certification(it, argc, argv, sortie, CERTIF_REVOCATION);
+    if (strcmp(nom, "signtext") == 0) return cmd_signtext(&it->table, argc, argv);
+    if (strcmp(nom, "verifysign") == 0) {
+        res = cmd_verifysign(&it->table, argc, argv);
+        if (res == CMD_SUCCES) fputs("Signature valide.\n", sortie);
+        return res;
+    }
 
     static const struct { const char *nom; commande_t commande; } commandes[] = {
         { "crypt", cmd_crypt }, { "uncrypt", cmd_uncrypt }, { "show", cmd_show }, { "savepub", cmd_savepub }
@@ -285,6 +294,7 @@ const char *interprete_message(int code) {
     case CMD_ERREUR_MEMOIRE: return "Memoire insuffisante.";
     case CMD_ERREUR_FORMAT: return "Sauvegarde invalide ou clef par defaut differente.";
     case CMD_ERREUR_INCONNUE: return "Commande inconnue (voir help).";
+    case CMD_ERREUR_SIGNATURE: return "Signature invalide.";
     default: return "Erreur inconnue.";
     }
 }

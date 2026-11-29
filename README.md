@@ -101,6 +101,7 @@ Les exécutables sont dans `build/bin` :
 - `test_interprete` : phase 3, table des clefs, commandes V1, sauvegarde chiffrée et boucle de lecture ;
 - `diypg` : **le programme principal** de l'application (voir [Lancer DIYPG](#lancer-diypg)) ;
 - `test_digest` : phase 4, digest SHA-256 de fichiers, requêtes `certify` et `revoke`.
+- `test_signatures` : phase 4 (Adam), signature et vérification de fichiers.
 
 Sous Windows, les noms finissent par `.exe`. Le main crée ses fichiers dans le dossier depuis lequel il est lancé : utiliser le lanceur ou `make test` permet de garder tous ces fichiers dans `build/tests`. La commande `clean` enlève uniquement le dossier `build`.
 
@@ -296,7 +297,7 @@ Validée par le groupe. Elle définit :
 |---|---|---|
 | `RSA_SUCCES` / `CMD_SUCCES` / `CONTACTS_SUCCES` | 0 | succès |
 | `RSA_*` | -1 à -5 | chiffrement et fichiers (`phase1_adam/chiffrement.h`) |
-| `CMD_ERREUR_SYNTAXE`, `_ID_INCONNU`, `_TYPE`, `_PAS_DE_PRIVEE`, `_AMBIGU`, `_DOUBLON`, `_MEMOIRE`, `_FORMAT`, `_INCONNUE` | -10 à -18 | interprète (`interpreteur.h`) |
+| `CMD_ERREUR_SYNTAXE`, `_ID_INCONNU`, `_TYPE`, `_PAS_DE_PRIVEE`, `_AMBIGU`, `_DOUBLON`, `_MEMOIRE`, `_FORMAT`, `_INCONNUE`, `_SIGNATURE` | -10 à -19 | interprète (`interpreteur.h`) |
 | `CONTACTS_*` | -20 à -30 | contacts (`phase3_adam/contacts.h`), texte avec `contacts_message_erreur` |
 | `CONTACTS_COMMANDE_INCONNUE` | 1 | commande à traiter par l'interprète V1 |
 
@@ -330,7 +331,7 @@ Le test crée les clefs avec `gen_keys_gmp` et range les clefs reçues avec l'AP
 | digest SHA-256 d'un fichier, en clair ou chiffré | `phase4_digest/digest.c` | ✅ |
 | `certify <id>`, `revoke <id>` : requête à l'autorité de certification (écriture dans un fichier) | `phase4_digest/certification.c` | ✅ |
 | clefs de signature (`newkeys <id> sign`, type vérifié par chaque commande) | `phase3_interprete/` | ✅ |
-| `signtext <filein> <keyid> <fileout>`, `verifysign <filein> <filesign> <keyid>` | | à venir |
+| `signtext <filein> <keyid> <fileout>`, `verifysign <filein> <filesign> <keyid>` | `phase4_adam/signature.c` | ✅ |
 
 ### Digest SHA-256 : `phase4_digest/digest.h`
 
@@ -346,7 +347,29 @@ void digest_octets(const uint8_t *donnees, size_t taille, uint8_t digest[DIGEST_
 void digest_vers_hex(const uint8_t digest[DIGEST_TAILLE], char hex[DIGEST_HEX_TAILLE]);
 ```
 
-Le fichier est lu en binaire par morceaux de 4096 octets : le digest porte sur les octets exacts, sans limite de taille, pour un fichier clair comme chiffré. Les fonctions renvoient `RSA_SUCCES`, `RSA_ERREUR_PARAMETRE` ou `RSA_ERREUR_FICHIER` et ne modifient la sortie qu'en cas de succès. Le format hexadécimal est celui de `sha256ofString` du sujet. `signtext` et `verifysign` pourront s'appuyer sur `digest_fichier`.
+Le fichier est lu en binaire par morceaux de 4096 octets : le digest porte sur les octets exacts, sans limite de taille, pour un fichier clair comme chiffré. Les fonctions renvoient `RSA_SUCCES`, `RSA_ERREUR_PARAMETRE` ou `RSA_ERREUR_FICHIER` et ne modifient la sortie qu'en cas de succès. Le format hexadécimal est celui de `sha256ofString` du sujet.
+
+### `signtext` et `verifysign`
+
+Dans `diypg`, avec un fichier `message.txt` dans le dossier courant :
+
+```text
+newkeys alice sign
+signtext message.txt alice message.sig
+verifysign message.txt message.sig alice
+```
+
+`signtext` signe le SHA-256 du fichier avec la clef privée `sign` et crée un fichier de signature en Base64. Le chemin de sortie doit être libre. `verifysign` utilise la clef publique `sign` et affiche `Signature valide.` si le digest correspond. Pour vérifier la signature reçue d'un contact, utiliser son identifiant `contact/clef`, ou le nom du contact s'il a une seule clef.
+
+Un dernier argument facultatif sert à chiffrer le digest avant la signature. À la signature, il désigne la clef publique `crypt` du destinataire, qui peut venir d'un contact. À la vérification, il désigne sa clef privée `crypt` locale. Exemple avec les deux paires dans le même interprète :
+
+```text
+newkeys bob crypt
+signtext message.txt alice message-bob.sig bob
+verifysign message.txt message-bob.sig alice bob
+```
+
+Ce mode chiffre le digest. Pour chiffrer le document lui-même, utiliser `crypt`, puis signer le fichier chiffré. Le format reprend les blocs RSA pédagogiques du projet. Après décodage Base64, la signature occupe 64 octets pour un digest signé et 128 octets pour un digest chiffré puis signé.
 
 ### `certify` et `revoke`
 
@@ -365,3 +388,5 @@ NCK 1700000000 perso crypt 10001 100040003 0c41e0e3ab50f62ba86bb6b9b6253f471c1a2
 ### Tests de la phase 4
 
 `test_digest` vérifie les valeurs de référence de SHA-256 (dont le million de « a »), l'accord avec `sha256ofString` du sujet, les fichiers de 0 à 20000 octets autour des limites de lecture et de bloc, un fichier chiffré puis déchiffré, les erreurs, les quatre codes de requête, leur contenu exact, le refus d'une requête modifiée, et `certify` / `revoke` depuis l'interprète. Le lanceur Python recalcule ensuite avec `hashlib` le digest d'un fichier binaire et celui de chaque requête. Le script rejouable de la phase 3 contient aussi `certify` et `revoke`.
+
+`test_signatures` passe par l'interprète pour tester les deux formats de signature avec des valeurs de référence. Il couvre l'échange de clefs entre contacts, un fichier vide ou chiffré, la modification d'un octet, une signature abîmée et une mauvaise clef.

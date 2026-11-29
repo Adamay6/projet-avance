@@ -11,6 +11,9 @@
 
 #include "interpreteur.h"
 
+/* Copie la clef locale ou publique du contact désigné par ref. */
+int table_resoudre(const table_clefs_t *table, const char *ref, entree_clef_t *copie);
+
 /*
  * show <keyid> ["pub"] ["priv"] : affiche le type et les clefs en hexadecimal (format de la phase 1).
  * Sans option : la clef publique, puis la clef privee ou "absente".
