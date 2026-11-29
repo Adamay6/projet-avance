@@ -3,9 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <inttypes.h>
+#include <errno.h>
 #include "certification.h"
-#include "digest.h"
 #include "../phase1_adam/chiffrement.h"   /* codes RSA_* */
+#include "../phase3_interprete/table_clefs.h"
 
 const char *certif_code(certif_action_t action, type_clef_t type) {
     if (action == CERTIF_REVOCATION) return type == CLEF_SIGN ? "RSK" : "RCK";
@@ -41,20 +42,59 @@ int certif_requete(const table_clefs_t *table, const char *keyid, certif_action_
     return CMD_SUCCES;
 }
 
-int certif_verifier_ligne(const char *ligne) {
-    char code[4], type[6], id[NAME_MAX_SIZE + 1], hex[DIGEST_HEX_TAILLE], attendu[DIGEST_HEX_TAILLE];
-    long long date;
-    uint64_t e, n;
-    int fin = 0;
+static int lire_hex(const char *texte, uint64_t *valeur) {
+    if (*texte == '\0' || texte[strspn(texte, "0123456789abcdefABCDEF")] != '\0') return 0;
+    errno = 0;
+    uintmax_t nombre = strtoumax(texte, NULL, 16);
+    if (errno == ERANGE || nombre > UINT64_MAX) return 0;
+    *valeur = (uint64_t)nombre;
+    return 1;
+}
+
+int certif_lire_ligne(const char *ligne, certif_demande_t *demande) {
     if (ligne == NULL) return 0;
-    size_t taille = strcspn(ligne, "\n");
+    size_t taille = strlen(ligne);
+    if (taille > 0 && ligne[taille - 1] == '\n') taille--;
+    if (taille > 0 && ligne[taille - 1] == '\r') taille--;
     if (taille < DIGEST_HEX_TAILLE || taille >= CERTIF_LIGNE_MAX) return 0;
-    if (sscanf(ligne, "%3s %lld %32s %5s %" SCNx64 " %" SCNx64 " %64s%n",
-               code, &date, id, type, &e, &n, hex, &fin) != 7 || (size_t)fin != taille) return 0;
-    if (strcmp(type, "crypt") != 0 && strcmp(type, "sign") != 0) return 0;
-    type_clef_t t = strcmp(type, "sign") == 0 ? CLEF_SIGN : CLEF_CRYPT;
-    if (strcmp(code, certif_code(CERTIF_DECLARATION, t)) != 0 &&
-        strcmp(code, certif_code(CERTIF_REVOCATION, t)) != 0) return 0;
-    digest_texte(ligne, taille - DIGEST_HEX_TAILLE, attendu);   /* sans " <digest>" */
-    return strcmp(hex, attendu) == 0;
+
+    char texte[CERTIF_LIGNE_MAX];
+    memcpy(texte, ligne, taille);
+    texte[taille] = '\0';
+    char *champs[7], *debut = texte;
+    for (size_t i = 0; i < 6; i++) {
+        char *espace = strchr(debut, ' ');
+        if (espace == NULL || espace == debut) return 0;
+        champs[i] = debut;
+        *espace = '\0';
+        debut = espace + 1;
+    }
+    champs[6] = debut;
+
+    certif_demande_t lue = {0};
+    if (strcmp(champs[3], "sign") == 0) lue.type = CLEF_SIGN;
+    else if (strcmp(champs[3], "crypt") == 0) lue.type = CLEF_CRYPT;
+    else return 0;
+    if (strcmp(champs[0], certif_code(CERTIF_DECLARATION, lue.type)) == 0) lue.action = CERTIF_DECLARATION;
+    else if (strcmp(champs[0], certif_code(CERTIF_REVOCATION, lue.type)) == 0) lue.action = CERTIF_REVOCATION;
+    else return 0;
+
+    const char *chiffres = champs[1] + (champs[1][0] == '-');
+    if (*chiffres == '\0' || chiffres[strspn(chiffres, "0123456789")] != '\0') return 0;
+    errno = 0;
+    intmax_t date = strtoimax(champs[1], NULL, 10);
+    if (errno == ERANGE || date < INT64_MIN || date > INT64_MAX ||
+        !table_identifiant_valide(champs[2]) ||
+        !lire_hex(champs[4], &lue.publique.E) || !lire_hex(champs[5], &lue.publique.N)) return 0;
+
+    digest_texte(ligne, (size_t)(champs[6] - texte) - 1u, lue.digest);
+    if (strcmp(champs[6], lue.digest) != 0) return 0;
+    lue.date = (int64_t)date;
+    strcpy(lue.id, champs[2]);
+    if (demande != NULL) *demande = lue;
+    return 1;
+}
+
+int certif_verifier_ligne(const char *ligne) {
+    return certif_lire_ligne(ligne, NULL);
 }

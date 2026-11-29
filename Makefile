@@ -31,6 +31,7 @@ COMMANDES_NADA = phase3_interprete/table_clefs.c phase3_nada/commandes_nada.c
 INTERPRETE = phase3_interprete/interprete.c
 DIGEST = phase4_digest/sha256.c phase4_digest/sha256_utils.c phase4_digest/digest.c phase4_digest/certification.c
 SIGNATURE_ADAM = phase4_adam/signature.c
+REGISTRE_ADAM = phase5_adam/merkle.c phase5_adam/file_requetes.c
 CONTACTS_ADAM = phase3_adam/contacts.c phase3_adam/contacts_io.c phase3_adam/contacts_commandes.c
 TESTS_CONTACTS = $(BIN)/test_contacts$(EXE) $(BIN)/test_contacts_memoire$(EXE) \
                  $(BIN)/rejouer_contacts$(EXE)
@@ -49,11 +50,12 @@ SOURCES = $(COMMUN) $(TESTS_MODULES) phase1_malek/phase1.c phase1_malek/main_pha
           phase3_adam/tests/test_contacts_memoire.c phase3_adam/tests/rejouer_contacts.c \
           tests/test_integration.c $(INTERPRETE) phase3_interprete/tests/test_interprete.c \
           phase3_interprete/main_diypg.c $(DIGEST) phase4_digest/tests/test_digest.c \
-          $(SIGNATURE_ADAM) phase4_adam/tests/test_signatures.c
+          $(SIGNATURE_ADAM) phase4_adam/tests/test_signatures.c \
+          $(REGISTRE_ADAM) phase5_adam/tests/test_phase5_adam.c
 
 all: $(BIN)/test_phase1$(EXE) $(BIN)/test_cles$(EXE) $(BIN)/test_maxprime$(EXE) \
      $(BIN)/test_base64$(EXE) $(BIN)/test_regressions$(EXE) $(BIN)/test_io_errors$(EXE) \
-     $(TESTS_GMP) $(BIN)/test_blocs_io$(EXE) $(TESTS_CONTACTS)
+     $(TESTS_GMP) $(BIN)/test_blocs_io$(EXE) $(TESTS_CONTACTS) $(BIN)/test_phase5_adam$(EXE)
 
 $(BIN)/test_phase1$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(COMMUN) $(TESTS_MODULES) phase1_malek/phase1.c phase1_malek/main_phase1.c)
 
@@ -106,6 +108,9 @@ $(OBJ)/phase4_digest/tests/%.o: CPPFLAGS += $(GMP_CPPFLAGS)
 $(BIN)/test_signatures$(EXE): $(DIYPG_OBJ) $(OBJ)/phase4_adam/tests/test_signatures.o
 $(OBJ)/phase4_adam/signature.o: CPPFLAGS += $(GMP_CPPFLAGS)
 
+$(BIN)/test_phase5_adam$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(DIGEST) phase3_interprete/table_clefs.c \
+                               $(REGISTRE_ADAM) phase5_adam/tests/test_phase5_adam.c)
+
 $(BIN)/test_contacts$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(CONTACTS_ADAM) phase3_adam/contacts_interpreteur.c phase3_adam/tests/test_contacts.c)
 
 $(BIN)/test_contacts_memoire$(EXE): $(OBJ)/phase3_adam/tests/test_contacts_memoire.o
@@ -146,6 +151,8 @@ test: all test-reference
 	@mkdir -p build/tests/phase4 build/tests/phase4_adam
 	cd build/tests/phase4 && ../../bin/test_digest$(EXE)
 	cd build/tests/phase4_adam && ../../bin/test_signatures$(EXE)
+	@mkdir -p build/tests/phase5_adam
+	cd build/tests/phase5_adam && ../../bin/test_phase5_adam$(EXE)
 	@mkdir -p build/tests/integration
 	cd build/tests/integration && ../../bin/test_integration$(EXE)
 

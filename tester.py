@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile et teste les phases 1 a 4 avec Python et GCC ou Clang."""
+"""Compile et teste DIYPG avec Python et GCC ou Clang."""
 
 import argparse
 import base64
@@ -52,6 +52,8 @@ PROGRAMMES = {
     "diypg": DIYPG + ["phase3_interprete/main_diypg.c"],
     "test_digest": DIYPG + ["phase4_digest/tests/test_digest.c"],
     "test_signatures": DIYPG + ["phase4_adam/tests/test_signatures.c"],
+    "test_phase5_adam": DIGEST + ["phase3_interprete/table_clefs.c", "phase5_adam/merkle.c",
+                                "phase5_adam/file_requetes.c", "phase5_adam/tests/test_phase5_adam.c"],
     "test_integration": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA
                         + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c",
                                            "tests/test_integration.c"],
@@ -237,6 +239,7 @@ def tester():
     verifier_digest(BUILD / "tests" / "phase4")
     lancer("test_signatures", "phase4_adam")
     print("\nTous les tests de la phase 4 sont passes.", flush=True)
+    lancer("test_phase5_adam", "phase5_adam")
     lancer("test_integration", "integration")
     print("\nTous les tests d'integration sont passes.", flush=True)
 

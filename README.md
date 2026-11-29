@@ -392,3 +392,11 @@ NCK 1700000000 perso crypt 10001 100040003 0c41e0e3ab50f62ba86bb6b9b6253f471c1a2
 `test_digest` vérifie les valeurs de référence de SHA-256 (dont le million de « a »), l'accord avec `sha256ofString` du sujet, les fichiers de 0 à 20000 octets autour des limites de lecture et de bloc, un fichier chiffré puis déchiffré, les erreurs, les quatre codes de requête, leur contenu exact, le refus d'une requête modifiée, et `certify` / `revoke` depuis l'interprète. Le lanceur Python recalcule ensuite avec `hashlib` le digest d'un fichier binaire et celui de chaque requête. Le script rejouable de la phase 3 contient aussi `certify` et `revoke`.
 
 `test_signatures` passe par l'interprète pour tester les deux formats de signature avec des valeurs de référence. Il couvre l'échange de clefs entre contacts, un fichier vide ou chiffré, la modification d'un octet, une signature abîmée et une mauvaise clef.
+
+## Phase 5 — Merkle et file des requêtes
+
+`merkle_racine` reçoit les empreintes de 32 octets dans l'ordre des transactions. À chaque niveau, elle hache les paires écrites en hexadécimal minuscule, sans séparateur, en répétant la dernière empreinte si le nombre est impair. Avec une seule feuille, la racine est cette feuille. Pour un bloc vide comme le Genesis, la représentation de la racine relève du format de bloc.
+
+`file_requetes_charger` relit le journal produit par `certify` et `revoke`. Les demandes valides sont mises en file dans l'ordre du fichier. Si une ligne est invalide, la fonction donne son numéro et conserve la file précédente. Le chargement laisse le journal intact. L'empreinte d'une demande sert à contrôler sa ligne. L'identifiant d'une transaction dépendra de son format dans la blockchain.
+
+`test_phase5_adam` est lancé par `make test` et `python tester.py`. Il compare les racines à des valeurs de référence et vérifie la lecture des quatre types de demandes, l'ordre de la file et le rejet des lignes altérées.

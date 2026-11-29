@@ -14,11 +14,21 @@
 #define CERTIFICATION_H
 
 #include <time.h>
+#include "digest.h"
 #include "../phase3_nada/interpreteur.h"
 
 #define CERTIF_LIGNE_MAX 256
 
 typedef enum { CERTIF_DECLARATION, CERTIF_REVOCATION } certif_action_t;
+
+typedef struct {
+    certif_action_t action;
+    type_clef_t type;
+    int64_t date;
+    char id[NAME_MAX_SIZE + 1];
+    rsaKey_t publique;
+    char digest[DIGEST_HEX_TAILLE];
+} certif_demande_t;
 
 /* "NCK", "NSK", "RCK" ou "RSK". */
 const char *certif_code(certif_action_t action, type_clef_t type);
@@ -31,7 +41,9 @@ const char *certif_code(certif_action_t action, type_clef_t type);
 int certif_requete(const table_clefs_t *table, const char *keyid, certif_action_t action,
                    const char *fichier, time_t date, const char **code);
 
-/* 1 si la ligne (avec ou sans '\n' final) a le bon format et un digest correct, 0 sinon. */
+/* Lit une demande, avec ou sans fin de ligne. Remplit la sortie seulement si elle est valide.
+ * Une sortie NULL permet de vérifier la ligne seule. Retourne 1 si elle est valide, 0 sinon. */
+int certif_lire_ligne(const char *ligne, certif_demande_t *demande);
 int certif_verifier_ligne(const char *ligne);
 
 #endif
