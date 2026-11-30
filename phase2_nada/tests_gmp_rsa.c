@@ -1,14 +1,13 @@
 /// \file tests_gmp_rsa.c
 /// \author Nada ARABA
-/// \brief Tests de la phase 2 (partie Nada) : puissance_mod_n_gmp, clefs > 2^32, chiffrement d'un bloc.
+/// \brief Tests de la phase 2 : puissance_mod_n_gmp, clefs > 2^32, chiffrement d'un bloc.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 #include "gmp_rsa.h"
 #include "../phase1_nada/phase1/phase1.h"   /* puissance_mod_n (version uint64 de la phase 1) */
-
-static int echecs = 0;
-#define VERIF(cond) do { if (!(cond)) { printf("ECHEC ligne %d : %s\n", __LINE__, #cond); echecs++; } } while (0)
+#include "../tests/bilan.h"   /* format commun des tests */
 
 static void test_puissance(void) {
     /* Pour n <= 2^32, la version GMP doit donner exactement la meme chose que la phase 1. */
@@ -35,7 +34,7 @@ static void test_phase1_deborde(void) {
         if (puissance_mod_n(m, pub.E, pub.N) != c) erreurs_phase1++;
         VERIF(puissance_mod_n_gmp_u64(c, priv.E, priv.N) == m);   /* GMP : aller-retour toujours correct */
     }
-    printf("  (information) N = %" PRIu64 " : la phase 1 (uint64) se trompe sur %d des 2000 messages\n", pub.N, erreurs_phase1);
+    printf("=== Information : avec N = %" PRIu64 ", la phase 1 (uint64) se trompe sur %d des 2000 messages ===\n", pub.N, erreurs_phase1);
     VERIF(erreurs_phase1 > 0);
 }
 
@@ -135,7 +134,5 @@ int main(void) {
     test_blocs();
     test_erreurs();
     close_log();
-    if (echecs == 0) printf("Phase 2 (Nada) : tous les tests sont passes.\n");
-    else printf("Phase 2 (Nada) : %d echec(s).\n", echecs);
-    return echecs == 0 ? 0 : 1;
+    return bilan_final("Phase 2 - RSA GMP et blocs de 4 octets");
 }

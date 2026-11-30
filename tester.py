@@ -4,6 +4,7 @@
 import argparse
 import base64
 import os
+import re
 from pathlib import Path
 import shlex
 import shutil
@@ -159,12 +160,58 @@ def compiler(noms):
             raise
 
 
+# Format commun des tests (tests/bilan.h) : une ligne BILAN par programme ou module de test.
+MOTIF_BILAN = re.compile(r"^BILAN (.+) : (\d+) verifications, (\d+) echecs\.$")
+BILANS = []
+
+
+def noter_bilans(texte):
+    for ligne in texte.splitlines():
+        trouve = MOTIF_BILAN.match(ligne.strip())
+        if trouve:
+            BILANS.append((trouve.group(1), int(trouve.group(2)), int(trouve.group(3))))
+
+
+def bilan_python(nom, verifications):
+    """Verification independante faite par le lanceur, au meme format que les programmes C."""
+    ligne = "BILAN %s : %d verifications, 0 echecs." % (nom, verifications)
+    print(ligne, flush=True)
+    noter_bilans(ligne)
+
+
 def lancer(nom, dossier, *arguments, **options):
     travail = BUILD / "tests" / dossier
     travail.mkdir(parents=True, exist_ok=True)
     print("\nTest : " + nom, flush=True)
-    return subprocess.run([str(BIN / (nom + EXT)), *map(str, arguments)],
-                          cwd=travail, check=True, timeout=180, **options)
+    capture = "stdout" not in options   # la sortie est relue pour le recapitulatif
+    if capture:
+        options["stdout"] = subprocess.PIPE
+    try:
+        resultat = subprocess.run([str(BIN / (nom + EXT)), *map(str, arguments)],
+                                  cwd=travail, check=True, timeout=180, **options)
+    except subprocess.CalledProcessError as erreur:
+        if capture and erreur.stdout:
+            texte = erreur.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+            print(texte, end="", flush=True)
+            noter_bilans(texte)
+        raise
+    if capture:
+        texte = resultat.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        print(texte, end="", flush=True)
+        noter_bilans(texte)
+    return resultat
+
+
+def recapitulatif():
+    """Tableau final : un bilan par programme ou module, puis le total."""
+    print("\n=== Recapitulatif des tests ===", flush=True)
+    largeur = max(len(nom) for nom, _, _ in BILANS)
+    for nom, verifications, echecs in BILANS:
+        print("  %-*s %8d verifications, %d echecs" % (largeur, nom, verifications, echecs))
+    total = sum(v for _, v, _ in BILANS)
+    echecs = sum(e for _, _, e in BILANS)
+    print("RECAPITULATIF : %d bilans, %d verifications, %d echecs." % (len(BILANS), total, echecs),
+          flush=True)
 
 
 def reference_base64():
@@ -174,7 +221,7 @@ def reference_base64():
     attendu = base64.b64encode(source)
     if (dossier / "test_out.b64").read_bytes() != attendu:
         raise RuntimeError("Le Base64 ne correspond pas a la reference Python.")
-    print("Base64 : comparaison avec Python reussie.", flush=True)
+    controles = 1
     outil = shutil.which("base64")
     if outil:
         # L'entree standard fonctionne avec les versions GNU et macOS de base64.
@@ -182,9 +229,8 @@ def reference_base64():
                                   check=True, timeout=30)
         if b"".join(resultat.stdout.split()) != attendu:
             raise RuntimeError("Le Base64 ne correspond pas a la commande du systeme.")
-        print("Base64 : comparaison avec la commande du systeme reussie.", flush=True)
-    else:
-        print("Commande Unix base64 absente ; reference Python verifiee.", flush=True)
+        controles += 1
+    bilan_python("Verification Python - Base64 (Python et commande base64)", controles)
 
 
 def rejouer_scenario():
@@ -200,7 +246,7 @@ def rejouer_scenario():
                                       "attendu", "obtenu", lineterm="")
         raise RuntimeError("Le script de la phase 3 ne donne pas la sortie attendue :\n"
                            + "\n".join(ecarts))
-    print("Phase 3 (interprete) : script rejoue conforme a la sortie attendue.", flush=True)
+    bilan_python("Verification Python - script rejoue de diypg", 1)
 
 
 def verifier_digest(dossier):
@@ -214,7 +260,7 @@ def verifier_digest(dossier):
         tete, digest = ligne.rsplit(" ", 1)
         if hashlib.sha256(tete.encode("utf-8")).hexdigest() != digest:
             raise RuntimeError("Digest de requete incorrect : " + ligne)
-    print("Digest SHA-256 : fichier et %d requetes conformes a hashlib." % len(lignes), flush=True)
+    bilan_python("Verification Python - digest SHA-256 (hashlib)", 1 + len(lignes))
 
 
 def verifier_registre(chemin):
@@ -253,43 +299,46 @@ def verifier_registre(chemin):
                 or (numero > 0 and not empreinte.startswith("0" * difficulte))):
             raise RuntimeError("Bloc %d du registre incorrect." % numero)
         precedent, nb_tx_total = empreinte, nb_tx_total + len(txids)
-    print("Registre : %d blocs et %d transactions conformes a hashlib (Merkle, chainage, difficulte %d)."
-          % (nb_blocs, nb_tx_total, difficulte), flush=True)
+    bilan_python("Verification Python - registre (blocs, transactions, Merkle, difficulte %d)"
+                 % difficulte, nb_blocs + nb_tx_total)
 
 
 def tester():
+    print("\n=== Phase 1 ===", flush=True)
     reference_base64()
     lancer("test_cles", "cles", 10000, 20261015)
     lancer("test_phase1", "commun")
     lancer("test_regressions", "regressions")
     lancer("test_io_errors", "io")
-    print("\nTous les tests de la phase 1 sont passes.", flush=True)
+    print("\n=== Phase 2 ===", flush=True)
     lancer("test_gmp_rsa", "gmp")
     lancer("test_fichiers_blocs", "fichiers_blocs")
     lancer("test_blocs_io", "blocs_io")
     verifier_reference(BUILD / "tests" / "fichiers_blocs")
-    print("Phase 2 (Adam) : tous les tests sont OK.", flush=True)
+    bilan_python("Verification Python - fichiers par blocs", 1)
     lancer("test_phase2_loann", "phase2_loann")
-    print("\nTous les tests de la phase 2 sont passes.", flush=True)
+    print("\n=== Phase 3 ===", flush=True)
     lancer("test_commandes_nada", "phase3")
     lancer("test_contacts", "phase3_adam")
     lancer("test_contacts_memoire", "phase3_adam")
     lancer("rejouer_contacts", "phase3_adam", ROOT / "phase3_adam/tests/scenario_contacts.txt")
     verifier_contacts(BUILD / "tests/phase3_adam/contacts_reference.bin")
-    print("Phase 3 (Adam) : tous les tests sont OK.", flush=True)
-    print("\nTous les tests de la phase 3 sont passes.", flush=True)
+    bilan_python("Verification Python - section des contacts", 1)
     lancer("test_interprete", "interprete")
     rejouer_scenario()
+    print("\n=== Phase 4 ===", flush=True)
     lancer("test_digest", "phase4")
     verifier_digest(BUILD / "tests" / "phase4")
     lancer("test_signatures", "phase4_adam")
-    print("\nTous les tests de la phase 4 sont passes.", flush=True)
+    print("\n=== Phase 5 ===", flush=True)
     lancer("test_phase5_adam", "phase5_adam")
     lancer("test_blockchain", "phase5")
     verifier_registre(BUILD / "tests" / "phase5" / "registre_reference.txt")
-    print("\nTous les tests de la phase 5 sont passes.", flush=True)
+    print("\n=== Integration ===", flush=True)
     lancer("test_integration", "integration")
-    print("\nTous les tests d'integration sont passes.", flush=True)
+    recapitulatif()
+    if any(echecs for _, _, echecs in BILANS):
+        raise RuntimeError("Des controles ont echoue (voir le recapitulatif).")
 
 
 def etude_maxprime():

@@ -1,16 +1,12 @@
+/// \file test_fichiers_blocs.c
+/// \brief Tests de la phase 2 : chiffrement et déchiffrement des fichiers par blocs.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <inttypes.h>
 #include "../chiffrement_blocs.h"
 #include "../../console_utf8.h"
 #include "../../phase2_nada/gmp_rsa.h"
+#include "../../tests/bilan.h"   /* format commun des tests */
 
-static unsigned int controles = 0, echecs = 0;
-#define VERIFIER(condition) do { \
-    ++controles; \
-    if (!(condition)) { \
-        fprintf(stderr, "Echec ligne %d : %s\n", __LINE__, #condition); \
-        ++echecs; \
-    } \
-} while (0)
 
 static const keyPair_t paires[] = {
     {{UINT64_C(65537), UINT64_C(4295229443)},
@@ -88,11 +84,11 @@ static int destination_preservee(void)
 
 static void invalide_preserve(const uint8_t *octets, size_t taille)
 {
-    VERIFIER(ecrire("invalide.bin", octets, taille));
-    VERIFIER(ecrire("destination.bin", (const uint8_t *)"garder", 6));
-    VERIFIER(dechiffrer_fichier_blocs_gmp("invalide.bin", "destination.bin",
+    VERIF(ecrire("invalide.bin", octets, taille));
+    VERIF(ecrire("destination.bin", (const uint8_t *)"garder", 6));
+    VERIF(dechiffrer_fichier_blocs_gmp("invalide.bin", "destination.bin",
                                         &paires[1].privKey) == RSA_ERREUR_CHIFFRE);
-    VERIFIER(destination_preservee());
+    VERIF(destination_preservee());
 }
 
 int main(void)
@@ -110,8 +106,8 @@ int main(void)
     rsaKey_t cle_invalide;
 
     initialiser_console_utf8();
-    VERIFIER(gen_keys_gmp(&generee.pubKey, &generee.privKey, 31) == RSA_SUCCES);
-    if (echecs || source == NULL || retour == NULL || chiffre == NULL) {
+    VERIF(gen_keys_gmp(&generee.pubKey, &generee.privKey, 31) == RSA_SUCCES);
+    if (bilan_tests.echecs || source == NULL || retour == NULL || chiffre == NULL) {
         free(source); free(retour); free(chiffre);
         return EXIT_FAILURE;
     }
@@ -123,73 +119,73 @@ int main(void)
                 source[i] = (uint8_t)((i * 73u + i / 11u) & 255u);
             /* Les zeros finaux doivent rester, meme apres un bloc incomplet. */
             for (size_t i = 0; i < taille && i < 3; ++i) source[taille - 1 - i] = 0;
-            VERIFIER(ecrire("source.bin", source, taille));
-            VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "chiffre.bin",
+            VERIF(ecrire("source.bin", source, taille));
+            VERIF(chiffrer_fichier_blocs_gmp("source.bin", "chiffre.bin",
                                                &paire->pubKey) == RSA_SUCCES);
-            VERIFIER(lire("chiffre.bin", chiffre, 200040, &taille_chiffre));
-            VERIFIER(taille_chiffre == 16 + ((taille / 4) + (taille % 4 != 0)) * 8);
-            VERIFIER(memcmp(chiffre, "DIYPG2\r\n", 8) == 0);
-            VERIFIER(lire64(chiffre + 8) == taille);
-            VERIFIER(dechiffrer_fichier_blocs_gmp("chiffre.bin", "retour.bin",
+            VERIF(lire("chiffre.bin", chiffre, 200040, &taille_chiffre));
+            VERIF(taille_chiffre == 16 + ((taille / 4) + (taille % 4 != 0)) * 8);
+            VERIF(memcmp(chiffre, "DIYPG2\r\n", 8) == 0);
+            VERIF(lire64(chiffre + 8) == taille);
+            VERIF(dechiffrer_fichier_blocs_gmp("chiffre.bin", "retour.bin",
                                                  &paire->privKey) == RSA_SUCCES);
-            VERIFIER(lire("retour.bin", retour, 100004, &taille_retour));
-            VERIFIER(taille_retour == taille);
-            VERIFIER(memcmp(source, retour, taille) == 0);
+            VERIF(lire("retour.bin", retour, 100004, &taille_retour));
+            VERIF(taille_retour == taille);
+            VERIF(memcmp(source, retour, taille) == 0);
         }
     }
     /* Les trois fichiers precedents sont aussi compares a Python par le lanceur. */
-    VERIFIER(ecrire("meme.bin", source, 100003));
-    VERIFIER(chiffrer_fichier_blocs_gmp("meme.bin", "meme.bin",
+    VERIF(ecrire("meme.bin", source, 100003));
+    VERIF(chiffrer_fichier_blocs_gmp("meme.bin", "meme.bin",
                                        &paires[1].pubKey) == RSA_SUCCES);
-    VERIFIER(dechiffrer_fichier_blocs_gmp("meme.bin", "meme.bin",
+    VERIF(dechiffrer_fichier_blocs_gmp("meme.bin", "meme.bin",
                                          &paires[1].privKey) == RSA_SUCCES);
-    VERIFIER(lire("meme.bin", retour, 100004, &taille_retour));
-    VERIFIER(taille_retour == 100003 && memcmp(source, retour, 100003) == 0);
+    VERIF(lire("meme.bin", retour, 100004, &taille_retour));
+    VERIF(taille_retour == 100003 && memcmp(source, retour, 100003) == 0);
 
-    VERIFIER(ecrire("destination.bin", (const uint8_t *)"garder", 6));
-    VERIFIER(chiffrer_fichier_blocs_gmp(NULL, "destination.bin",
+    VERIF(ecrire("destination.bin", (const uint8_t *)"garder", 6));
+    VERIF(chiffrer_fichier_blocs_gmp(NULL, "destination.bin",
                                        &paires[1].pubKey) == RSA_ERREUR_PARAMETRE);
-    VERIFIER(chiffrer_fichier_blocs_gmp("", "destination.bin",
+    VERIF(chiffrer_fichier_blocs_gmp("", "destination.bin",
                                        &paires[1].pubKey) == RSA_ERREUR_PARAMETRE);
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", NULL,
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", NULL,
                                        &paires[1].pubKey) == RSA_ERREUR_PARAMETRE);
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "",
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", "",
                                        &paires[1].pubKey) == RSA_ERREUR_PARAMETRE);
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
                                        NULL) == RSA_ERREUR_PARAMETRE);
-    VERIFIER(chiffrer_fichier_blocs("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs("source.bin", "destination.bin",
                                    &paires[1].pubKey, NULL) == RSA_ERREUR_PARAMETRE);
     cle_invalide = paires[1].pubKey; cle_invalide.N = UINT32_MAX;
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
                                        &cle_invalide) == RSA_ERREUR_CLE);
     cle_invalide = paires[1].pubKey; cle_invalide.E = 0;
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
                                        &cle_invalide) == RSA_ERREUR_CLE);
     cle_invalide.E = cle_invalide.N;
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", "destination.bin",
                                        &cle_invalide) == RSA_ERREUR_CLE);
-    VERIFIER(chiffrer_fichier_blocs_gmp("absent/source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs_gmp("absent/source.bin", "destination.bin",
                                        &paires[1].pubKey) == RSA_ERREUR_FICHIER);
-    VERIFIER(chiffrer_fichier_blocs("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs("source.bin", "destination.bin",
                                    &paires[1].pubKey, operation_en_erreur) == RSA_ERREUR_CHIFFRE);
-    VERIFIER(chiffrer_fichier_blocs("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs("source.bin", "destination.bin",
                                    &paires[1].pubKey, operation_positive) == RSA_ERREUR_CHIFFRE);
-    VERIFIER(chiffrer_fichier_blocs("source.bin", "destination.bin",
+    VERIF(chiffrer_fichier_blocs("source.bin", "destination.bin",
                                    &paires[1].pubKey, operation_hors_module) == RSA_ERREUR_CHIFFRE);
-    VERIFIER(destination_preservee());
-    VERIFIER(dechiffrer_fichier_blocs("chiffre.bin", "destination.bin",
+    VERIF(destination_preservee());
+    VERIF(dechiffrer_fichier_blocs("chiffre.bin", "destination.bin",
                                      &paires[1].privKey, operation_en_erreur) == RSA_ERREUR_CHIFFRE);
-    VERIFIER(dechiffrer_fichier_blocs("chiffre.bin", "destination.bin",
+    VERIF(dechiffrer_fichier_blocs("chiffre.bin", "destination.bin",
                                      &paires[1].privKey, operation_hors_uint32) == RSA_ERREUR_CHIFFRE);
-    VERIFIER(destination_preservee());
-    VERIFIER(chiffrer_fichier_blocs_gmp("source.bin", "absent/resultat.bin",
+    VERIF(destination_preservee());
+    VERIF(chiffrer_fichier_blocs_gmp("source.bin", "absent/resultat.bin",
                                        &paires[1].pubKey) == RSA_ERREUR_FICHIER);
 
     /* Toutes les coupures possibles d'un petit fichier chiffre. */
-    VERIFIER(ecrire("petit.bin", (const uint8_t *)"abcde", 5));
-    VERIFIER(chiffrer_fichier_blocs_gmp("petit.bin", "petit.rsa",
+    VERIF(ecrire("petit.bin", (const uint8_t *)"abcde", 5));
+    VERIF(chiffrer_fichier_blocs_gmp("petit.bin", "petit.rsa",
                                        &paires[1].pubKey) == RSA_SUCCES);
-    VERIFIER(lire("petit.rsa", retour, 100004, &taille_retour));
+    VERIF(lire("petit.rsa", retour, 100004, &taille_retour));
     for (size_t i = 0; i < taille_retour; ++i) invalide_preserve(retour, i);
     retour[0] ^= 1; invalide_preserve(retour, taille_retour); retour[0] ^= 1;
     retour[taille_retour] = 0; invalide_preserve(retour, taille_retour + 1);
@@ -202,15 +198,14 @@ int main(void)
 
     /* Les quatre octets a 0xff atteignent UINT32_MAX, sans decalage signe. */
     memset(retour, 255, 4);
-    VERIFIER(ecrire("maximum.bin", retour, 4));
-    VERIFIER(chiffrer_fichier_blocs_gmp("maximum.bin", "maximum.rsa",
+    VERIF(ecrire("maximum.bin", retour, 4));
+    VERIF(chiffrer_fichier_blocs_gmp("maximum.bin", "maximum.rsa",
                                        &paires[1].pubKey) == RSA_SUCCES);
-    VERIFIER(dechiffrer_fichier_blocs_gmp("maximum.rsa", "maximum.out",
+    VERIF(dechiffrer_fichier_blocs_gmp("maximum.rsa", "maximum.out",
                                          &paires[1].privKey) == RSA_SUCCES);
-    VERIFIER(lire("maximum.out", retour, 100004, &taille_retour));
-    VERIFIER(taille_retour == 4 && lire64((const uint8_t[8]){retour[0],retour[1],retour[2],retour[3],0,0,0,0}) == UINT32_MAX);
+    VERIF(lire("maximum.out", retour, 100004, &taille_retour));
+    VERIF(taille_retour == 4 && lire64((const uint8_t[8]){retour[0],retour[1],retour[2],retour[3],0,0,0,0}) == UINT32_MAX);
 
     free(source); free(retour); free(chiffre);
-    printf("Fichiers par blocs : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs ? EXIT_FAILURE : EXIT_SUCCESS;
+    return bilan_final("Phase 2 - fichiers par blocs");
 }

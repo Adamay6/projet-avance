@@ -1,3 +1,6 @@
+/// \file test_phase2_loann.c
+/// \brief Tests de la phase 2 : export et import des clefs publiques, fichiers chiffrés en Base64.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,13 +9,11 @@
 #include "../phase1_loann/base64.h"
 #include "../phase2_loann/base64_v2.h"
 #include "../phase2_nada/gmp_rsa.h"
+#include "bilan.h"   /* format commun des tests */
 
-#define VERIFIER(condition) do { \
-    if (!(condition)) { \
-        fprintf(stderr, "Échec ligne %d : %s\n", __LINE__, #condition); \
-        return EXIT_FAILURE; \
-    } \
-} while (0)
+#define NOM_BILAN "Phase 2 - Base64 des chiffres et clefs publiques"
+/* Arret au premier echec : la suite du test utilise les fichiers deja produits. */
+#define VERIFIER(condition) do { if (!VERIF(condition)) return bilan_final(NOM_BILAN); } while (0)
 
 int main(void)
 {
@@ -63,6 +64,5 @@ int main(void)
     VERIFIER(lecture_ok && fermeture == 0 && taille == sizeof clair);
     VERIFIER(memcmp(clair, retour, sizeof clair) == 0);
 
-    puts("Phase 2 (Loann) : Base64 et échange de clefs réussis.");
-    return EXIT_SUCCESS;
+    return bilan_final(NOM_BILAN);
 }

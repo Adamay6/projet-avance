@@ -1,3 +1,7 @@
+/// \file test_io_errors.c
+/// \brief Tests de la phase 1 : erreurs de lecture, d'écriture et de fermeture simulées.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
+#include "bilan.h"   /* format commun des tests */
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -48,11 +52,6 @@ static int close_test(FILE *f) {
 #undef fprintf
 #undef fclose
 
-static unsigned int checks = 0, errors = 0;
-#define CHECK(condition) do { \
-    checks++; \
-    if (!(condition)) { fprintf(stderr, "Echec E/S ligne %d : %s\n", __LINE__, #condition); errors++; } \
-} while (0)
 
 static int writeFile(const char *name, const char *data) {
     FILE *f = fopen(name, "wb");
@@ -64,26 +63,25 @@ static int writeFile(const char *name, const char *data) {
 
 int main(void) {
     initialiser_console_utf8();
-    CHECK(writeFile("source.bin", "ABC"));
-    CHECK(writeFile("source.b64", "QUJD"));
+    VERIF(writeFile("source.bin", "ABC"));
+    VERIF(writeFile("source.b64", "QUJD"));
     keyPair_t keys = {{17, 3233}, {2753, 3233}};
     fault = 1;
-    CHECK(file_to_base64("source.bin", "output.b64") == -1);
-    CHECK(base64_to_file("source.b64", "output.bin") == -1);
+    VERIF(file_to_base64("source.bin", "output.b64") == -1);
+    VERIF(base64_to_file("source.b64", "output.bin") == -1);
     fault = 2;
-    CHECK(file_to_base64("source.bin", "output.b64") == -1);
-    CHECK(base64_to_file("source.b64", "output.bin") == -1);
+    VERIF(file_to_base64("source.bin", "output.b64") == -1);
+    VERIF(base64_to_file("source.b64", "output.bin") == -1);
     fault = 3;
-    CHECK(save_keypair("output.key", &keys) == -1);
+    VERIF(save_keypair("output.key", &keys) == -1);
     fault = 4;
-    CHECK(file_to_base64("source.bin", "output.b64") == -1);
-    CHECK(base64_to_file("source.b64", "output.bin") == -1);
-    CHECK(save_keypair("output.key", &keys) == -1);
+    VERIF(file_to_base64("source.bin", "output.b64") == -1);
+    VERIF(base64_to_file("source.b64", "output.bin") == -1);
+    VERIF(save_keypair("output.key", &keys) == -1);
     fault = 0;
-    CHECK(file_to_base64("source.bin", "output.b64") == 0);
-    CHECK(base64_to_file("source.b64", "output.bin") == 0);
-    CHECK(save_keypair("output.key", &keys) == 0);
+    VERIF(file_to_base64("source.bin", "output.b64") == 0);
+    VERIF(base64_to_file("source.b64", "output.bin") == 0);
+    VERIF(save_keypair("output.key", &keys) == 0);
     base64_cleanup();
-    printf("Erreurs d'E/S : %u verifications, %u echecs.\n", checks, errors);
-    return errors ? EXIT_FAILURE : EXIT_SUCCESS;
+    return bilan_final("Phase 1 - erreurs d'E/S simulees");
 }

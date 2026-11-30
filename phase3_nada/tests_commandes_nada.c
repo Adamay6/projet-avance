@@ -1,7 +1,8 @@
 /// \file tests_commandes_nada.c
 /// \author Nada ARABA
-/// \brief Tests de la phase 3 (partie Nada) : table_chercher provisoire, show, crypt, uncrypt, savepub,
+/// \brief Tests de la phase 3 : table_chercher, show, crypt, uncrypt, savepub,
 ///        et les clefs de contacts V2 (contact/clef, contact seul).
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,9 +14,7 @@
 #include "../phase1_loann/base64.h"
 #include "../phase2_loann/base64_v2.h"
 #include "../phase3_adam/contacts.h"   /* annuaire des contacts V2 (Adam) */
-
-static int echecs = 0;
-#define VERIF(cond) do { if (!(cond)) { fprintf(stderr, "ECHEC ligne %d : %s\n", __LINE__, #cond); echecs++; } } while (0)
+#include "../tests/bilan.h"   /* format commun des tests */
 
 /* Table d'essai : une clef crypt, une clef sign, une clef publique importee. */
 static entree_clef_t entrees[] = {
@@ -286,7 +285,7 @@ static void lire_fichier(const char *chemin, char *buf, size_t taille) {
     buf[n] = '\0';
 }
 
-/* En dernier : la sortie standard est redirigee vers un fichier pour verifier l'affichage. */
+/* show ecrit dans un fichier (commandes_nada_sortie) pour verifier l'affichage exact. */
 static void test_show_affichage(void) {
     char *a[] = { "show", "alice" }, *s[] = { "show", "alice_sign" }, *b[] = { "show", "bob" };
     char *a_pub[] = { "show", "alice", "pub" }, *a_priv[] = { "show", "alice", "priv" };
@@ -298,12 +297,9 @@ static void test_show_affichage(void) {
     VERIF(contacts_ajouter_cle(&annuaire, "jean", "perso", CONTACT_CRYPT,
                                &(rsaKey_t){ 65537, 4295229443ULL }) == CONTACTS_SUCCES);
     table.contacts = &annuaire;
-    fflush(stdout);
-    if (freopen("show_sortie.txt", "w", stdout) == NULL) {
-        fprintf(stderr, "ECHEC : redirection de la sortie impossible\n");
-        echecs++;
-        return;
-    }
+    FILE *sortie = fopen("show_sortie.txt", "w");
+    if (!VERIF(sortie != NULL)) return;
+    commandes_nada_sortie(sortie);
     VERIF(cmd_show(&table, 2, a) == CMD_SUCCES);
     VERIF(cmd_show(&table, 2, s) == CMD_SUCCES);
     VERIF(cmd_show(&table, 2, b) == CMD_SUCCES);
@@ -311,7 +307,8 @@ static void test_show_affichage(void) {
     VERIF(cmd_show(&table, 3, a_priv) == CMD_SUCCES);
     VERIF(cmd_show(&table, 4, a_deux) == CMD_SUCCES);
     VERIF(cmd_show(&table, 2, contact) == CMD_SUCCES);
-    fflush(stdout);
+    commandes_nada_sortie(NULL);
+    VERIF(fclose(sortie) == 0);
     lire_fichier("show_sortie.txt", texte, sizeof texte);
     VERIF(strcmp(texte,
         "alice (crypt)\nclef publique : E = 0x10001  N = 0x100040003\n"
@@ -339,8 +336,5 @@ int main(void) {
     test_show_affichage();
     base64_cleanup();
     close_log();
-    /* stdout est redirige : le bilan va sur la sortie d'erreur. */
-    if (echecs == 0) fprintf(stderr, "Phase 3 (Nada) : tous les tests sont passes.\n");
-    else fprintf(stderr, "Phase 3 (Nada) : %d echec(s).\n", echecs);
-    return echecs == 0 ? 0 : 1;
+    return bilan_final("Phase 3 - crypt, uncrypt, show, savepub");
 }

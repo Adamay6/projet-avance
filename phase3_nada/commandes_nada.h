@@ -23,6 +23,9 @@ int table_resoudre(const table_clefs_t *table, const char *ref, entree_clef_t *c
  */
 int cmd_show(table_clefs_t *table, int argc, char **argv);
 
+/* Flux sur lequel show ecrit : stdout par defaut (NULL), la sortie de l'interprete quand il l'appelle. */
+void commandes_nada_sortie(FILE *sortie);
+
 /*
  * crypt <fileIn> <fileOut> <keyid> : chiffre un fichier par blocs de 4 octets avec la clef
  * publique de <keyid> (format DIYPG2 d'Adam, phase 2). Le type de la clef doit etre crypt,

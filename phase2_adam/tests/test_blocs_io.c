@@ -1,3 +1,7 @@
+/// \file test_blocs_io.c
+/// \brief Tests de la phase 2 : pannes d'entrée-sortie simulées pendant le chiffrement par blocs.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
+#include "../../tests/bilan.h"   /* format commun des tests */
 #include "../chiffrement_blocs.h"
 #include "../../console_utf8.h"
 #include <errno.h>
@@ -106,7 +110,6 @@ static int intacte(void)
 int main(void)
 {
     rsaKey_t cle = {1, UINT64_C(4295229443)};
-    unsigned int controles = 0, echecs = 0;
     initialiser_console_utf8();
     if (!preparer("source_io.bin", "abcde")) return EXIT_FAILURE;
     for (int mode = 1; mode <= 9; ++mode) {
@@ -116,19 +119,10 @@ int main(void)
         resultat = chiffrer_fichier_blocs("source_io.bin", "destination_io.bin",
                                          &cle, identite);
         panne = 0;
-        ++controles;
-        if (resultat != RSA_ERREUR_FICHIER) {
-            fprintf(stderr, "Panne %d : erreur non remontee (%d).\n", mode, resultat);
-            ++echecs;
-        }
-        if (mode <= 6) {
-            ++controles;
-            if (!intacte()) {
-                fprintf(stderr, "Panne %d : destination modifiee.\n", mode);
-                ++echecs;
-            }
-        }
+        if (!VERIF(resultat == RSA_ERREUR_FICHIER))
+            fprintf(stderr, "  panne %d : erreur non remontee (%d)\n", mode, resultat);
+        if (mode <= 6 && !VERIF(intacte()))
+            fprintf(stderr, "  panne %d : destination modifiee\n", mode);
     }
-    printf("E/S blocs : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs ? EXIT_FAILURE : EXIT_SUCCESS;
+    return bilan_final("Phase 2 - pannes d'E/S des fichiers par blocs");
 }

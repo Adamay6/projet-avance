@@ -2,11 +2,22 @@
 /// \author Nada ARABA
 #include <string.h>
 #include "commandes_nada.h"
-#include "../phase1_nada/phase1/phase1.h"   /* print_key_hex */
+#include <inttypes.h>
 #include "../phase1_adam/chiffrement.h"     /* codes RSA_* */
 #include "../phase2_adam/chiffrement_blocs.h"   /* fichiers par blocs (Adam, phase 2) */
 #include "../phase2_loann/base64_v2.h"        /* export_pubkey_b64 (Loann, phase 2) */
 #include "../phase3_adam/contacts_interpreteur.h"   /* contacts_resoudre_entree (Adam, V2) */
+
+static FILE *sortie_show = NULL;   /* NULL : stdout */
+
+void commandes_nada_sortie(FILE *sortie) {
+    sortie_show = sortie;
+}
+
+/* Meme format que print_key_hex de la phase 1, sur le flux choisi. */
+static void afficher_clef(FILE *sortie, const char *libelle, const rsaKey_t *clef) {
+    fprintf(sortie, "%s : E = 0x%" PRIx64 "  N = 0x%" PRIx64 "\n", libelle, clef->E, clef->N);
+}
 
 static const char *nom_type(type_clef_t type) {
     return type == CLEF_SIGN ? "sign" : "crypt";
@@ -43,10 +54,11 @@ int cmd_show(table_clefs_t *table, int argc, char **argv) {
     if (priv && !e.a_priv) return CMD_ERREUR_PAS_DE_PRIVEE;   /* "priv" demande explicitement */
     bool sans_option = !pub && !priv;
 
-    printf("%s (%s)\n", argv[1], nom_type(e.type));
-    if (pub || sans_option) print_key_hex("clef publique", &e.pub);
-    if (priv || (sans_option && e.a_priv)) print_key_hex("clef privee  ", &e.priv);
-    else if (sans_option) printf("clef privee   : absente\n");
+    FILE *sortie = sortie_show != NULL ? sortie_show : stdout;
+    fprintf(sortie, "%s (%s)\n", argv[1], nom_type(e.type));
+    if (pub || sans_option) afficher_clef(sortie, "clef publique", &e.pub);
+    if (priv || (sans_option && e.a_priv)) afficher_clef(sortie, "clef privee  ", &e.priv);
+    else if (sans_option) fputs("clef privee   : absente\n", sortie);
     return CMD_SUCCES;
 }
 

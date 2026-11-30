@@ -143,18 +143,16 @@ test: all test-reference
 	cd build/tests/gmp && ../../bin/test_gmp_rsa$(EXE)
 	cd build/tests/fichiers_blocs && ../../bin/test_fichiers_blocs$(EXE)
 	cd build/tests/blocs_io && ../../bin/test_blocs_io$(EXE)
-	@echo "Phase 2 (Adam) : tous les tests sont OK."
 	cd build/tests/phase2_loann && ../../bin/test_phase2_loann$(EXE)
 	cd build/tests/phase3 && ../../bin/test_commandes_nada$(EXE)
 	cd build/tests/phase3_adam && ../../bin/test_contacts$(EXE)
 	cd build/tests/phase3_adam && ../../bin/test_contacts_memoire$(EXE)
 	cd build/tests/phase3_adam && ../../bin/rejouer_contacts$(EXE) ../../../phase3_adam/tests/scenario_contacts.txt
-	@echo "Phase 3 (Adam) : tous les tests sont OK."
 	@mkdir -p build/tests/interprete
 	cd build/tests/interprete && ../../bin/test_interprete$(EXE)
 	cd build/tests/interprete && ../../bin/diypg$(EXE) ../../../phase3_interprete/tests/scenario.txt > scenario_sortie.txt
 	cd build/tests/interprete && diff ../../../phase3_interprete/tests/scenario_attendu.txt scenario_sortie.txt
-	@echo "Phase 3 (interprete) : script rejoue conforme a la sortie attendue."
+	@echo "BILAN Phase 3 - script rejoue de diypg : 1 verifications, 0 echecs."
 	@mkdir -p build/tests/phase4 build/tests/phase4_adam
 	cd build/tests/phase4 && ../../bin/test_digest$(EXE)
 	cd build/tests/phase4_adam && ../../bin/test_signatures$(EXE)

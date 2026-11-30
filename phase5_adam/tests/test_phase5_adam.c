@@ -1,12 +1,12 @@
+/// \file test_phase5_adam.c
+/// \brief Tests de la phase 5 : racines de Merkle et file des requêtes.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <string.h>
 #include "../file_requetes.h"
 #include "../merkle.h"
+#include "../../tests/bilan.h"   /* format commun des tests */
 
-static unsigned controles, echecs;
-#define VERIF(condition) do { ++controles; \
-    if (!(condition)) { fprintf(stderr, "Echec ligne %d : %s\n", __LINE__, #condition); ++echecs; } \
-} while (0)
 
 static void tester_merkle(void)
 {
@@ -133,6 +133,5 @@ int main(void)
 {
     tester_merkle();
     tester_file();
-    printf("Phase 5 (Adam) : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return bilan_final("Phase 5 - Merkle et file des requetes");
 }

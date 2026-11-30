@@ -8,6 +8,7 @@
 /// Base64 et clefs publiques (Loann, phases 1 et 2), commandes crypt / uncrypt / savepub (Nada, phase 3),
 /// contacts et leur sauvegarde (Adam, phase 3).
 /// Le script de commandes de l'interprete complet est rejoue a part (phase3_interprete/tests/scenario.txt).
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,10 +20,8 @@
 #include "../phase3_nada/commandes_nada.h"
 #include "../phase3_adam/contacts.h"
 #include "../console_utf8.h"
+#include "bilan.h"   /* format commun des tests */
 
-static unsigned controles = 0, echecs = 0;
-#define VERIF(cond) do { ++controles; \
-    if (!(cond)) { fprintf(stderr, "ECHEC integration ligne %d : %s\n", __LINE__, #cond); ++echecs; } } while (0)
 
 /* Un utilisateur : ses clefs (table de l'interprete) et son annuaire de contacts. */
 typedef struct {
@@ -191,6 +190,5 @@ int main(void) {
     contacts_liberer(&charlie.contacts);
     base64_cleanup();
     close_log();
-    printf("Integration phases 1 a 3 : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return bilan_final("Integration - phases 1 a 5");
 }

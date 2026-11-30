@@ -4,6 +4,7 @@
 ///        Laisse digest_binaire.bin / .txt et requetes_test.txt pour une verification independante (Python).
 ///        Pas de console_utf8.h ici : windows.h et sha256_utils.h definissent chacun un type WORD.
 ///        Les messages de ce test sont donc sans accents.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,10 +17,8 @@
 #include "../../phase2_nada/gmp_rsa.h"
 #include "../../phase2_adam/chiffrement_blocs.h"
 #include "../../phase3_interprete/interprete.h"
+#include "../../tests/bilan.h"   /* format commun des tests */
 
-static unsigned controles = 0, echecs = 0;
-#define VERIF(cond) do { ++controles; \
-    if (!(cond)) { fprintf(stderr, "ECHEC digest ligne %d : %s\n", __LINE__, #cond); ++echecs; } } while (0)
 
 static int ecrire(const char *chemin, const void *octets, size_t taille) {
     FILE *f = fopen(chemin, "wb");
@@ -196,6 +195,5 @@ int main(void) {
     test_interprete();
     base64_cleanup();
     close_log();
-    printf("Phase 4 (digest, certify, revoke) : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return bilan_final("Phase 4 - digest, certify, revoke");
 }

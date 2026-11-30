@@ -2,6 +2,7 @@
 /// \author Nada ARABA
 /// \brief Tests de la table des clefs et de l'interprete : commandes V1, erreurs (identificateur
 ///        inconnu, mauvais type, fichier absent), save / load chiffres et atomiques.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,10 +12,8 @@
 #include "../../phase1_adam/chiffrement.h"
 #include "../../phase1_loann/base64.h"
 #include "../../console_utf8.h"
+#include "../../tests/bilan.h"   /* format commun des tests */
 
-static unsigned controles = 0, echecs = 0;
-#define VERIF(cond) do { ++controles; \
-    if (!(cond)) { fprintf(stderr, "ECHEC interprete ligne %d : %s\n", __LINE__, #cond); ++echecs; } } while (0)
 
 /* Execute une ligne de commande ; la sortie va dans sortie.txt, relue dans texte. */
 static char texte[4096];
@@ -287,6 +286,5 @@ int main(void) {
     test_boucle();
     base64_cleanup();
     close_log();
-    printf("Interprete phase 3 : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return bilan_final("Phase 3 - interprete");
 }

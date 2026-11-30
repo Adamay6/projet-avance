@@ -272,7 +272,7 @@ int interprete_executer(interprete_t *it, int argc, char **argv, FILE *entree, F
     };
     for (size_t i = 0; i < sizeof commandes / sizeof commandes[0]; i++) {
         if (strcmp(nom, commandes[i].nom) == 0) {
-            fflush(sortie);   /* show ecrit sur stdout : garder l'ordre des messages */
+            commandes_nada_sortie(sortie);   /* show ecrit sur la sortie de l'interprete */
             return commandes[i].commande(&it->table, argc, argv);
         }
     }

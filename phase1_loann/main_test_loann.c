@@ -1,3 +1,6 @@
+/// \file main_test_loann.c
+/// \brief Programme test_base64 : lance les tests Base64 de la phase 1.3.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <stdlib.h>
 #include "base64.h"
@@ -5,15 +8,6 @@
 
 int main(void) {
     initialiser_console_utf8();
-    printf("\nTEST BASE64 (PHASE 1.3)\n\n");
-
-    int res = test_base64();
-
-    if (res == 1) {
-        printf("\n[RÉSULTAT] Tout est conforme pour la Phase 1.3 !\n\n");
-        return EXIT_SUCCESS;
-    } else {
-        printf("\n[RÉSULTAT] Échec d'un ou plusieurs tests.\n\n");
-        return EXIT_FAILURE;
-    }
+    /* test_base64 affiche le bilan au format commun (tests/bilan.h) */
+    return test_base64() == 1 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

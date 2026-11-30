@@ -1,14 +1,15 @@
+/// \file test_signatures.c
+/// \brief Tests de la phase 4 : signtext et verifysign, avec des valeurs de référence.
+/// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../../phase1_adam/chiffrement.h"
 #include "../../phase1_loann/base64.h"
 #include "../../phase3_interprete/interprete.h"
+#include "../../tests/bilan.h"   /* format commun des tests */
 
-static unsigned controles, echecs;
 
-#define VERIF(cond) do { ++controles; \
-    if (!(cond)) { fprintf(stderr, "ECHEC ligne %d : %s\n", __LINE__, #cond); ++echecs; } } while (0)
 
 static const entree_clef_t clef_sign = {
     .id = "signataire", .type = CLEF_SIGN, .a_priv = true,
@@ -148,6 +149,5 @@ int main(void) {
     VERIF(strcmp(interprete_message(CMD_ERREUR_SIGNATURE), "Signature invalide.") == 0);
     fclose(sortie);
     base64_cleanup();
-    printf("Phase 4 (Adam) : %u verifications, %u echecs.\n", controles, echecs);
-    return echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return bilan_final("Phase 4 - signtext, verifysign");
 }

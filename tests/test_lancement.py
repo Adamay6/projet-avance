@@ -27,7 +27,7 @@ def main():
         texte = resultat.stdout.decode("utf-8").replace("\r\n", "\n")
         print(texte, end="", flush=True)
         resultat.check_returncode()
-        if "le caractère 'é'" not in texte or "Intégrité du fichier conservée" not in texte:
+        if "le caractère 'é'" not in texte or "déchiffré" not in texte or "RECAPITULATIF" not in texte:
             raise RuntimeError("Les accents des programmes doivent rester en UTF-8.")
 
         environnement = dict(os.environ, CC="compilateur_qui_n_existe_pas_phase1")

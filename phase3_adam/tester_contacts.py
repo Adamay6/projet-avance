@@ -95,8 +95,9 @@ def main():
     sortie = resultat.stdout.decode("utf-8").replace("\r\n", "\n")
     print(sortie, end="", flush=True)
     resultat.check_returncode()
-    for attendu in ("Chloé Le Gall", "Commentaire mis à jour",
-                    "N = 0x100040003", "0 contact(s) restant(s)."):
+    # show n'est plus traite par les contacts (cmd_show de phase3_nada) : pas de ligne "N = ..."
+    for attendu in ("Chloé Le Gall", "Commentaire mis à jour", "0 contact(s) restant(s).",
+                    "BILAN Phase 3 - scenario des contacts"):
         if attendu not in sortie:
             raise RuntimeError("Scenario incomplet : " + attendu)
     reference_python(essais / "contacts_reference.bin")
