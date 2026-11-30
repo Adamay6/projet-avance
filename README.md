@@ -326,7 +326,7 @@ Validée par le groupe. Elle définit :
 | `RSA_*` | -1 à -5 | chiffrement et fichiers (`phase1_adam/chiffrement.h`) |
 | `CMD_ERREUR_SYNTAXE`, `_ID_INCONNU`, `_TYPE`, `_PAS_DE_PRIVEE`, `_AMBIGU`, `_DOUBLON`, `_MEMOIRE`, `_FORMAT`, `_INCONNUE`, `_SIGNATURE` | -10 à -19 | interprète (`interpreteur.h`) |
 | `CONTACTS_*` | -20 à -30 | contacts (`phase3_adam/contacts.h`), texte avec `contacts_message_erreur` |
-| `BC_ERREUR_*` | -40 à -48 | blockchain et registre (`phase5_blockchain/blockchain.h`), texte avec `bc_message` |
+| `BC_ERREUR_*` | -40 à -48 | blockchain et registre (`phase5_blockchain/bc.h`), texte avec `bc_message` |
 | `CONTACTS_COMMANDE_INCONNUE` | 1 | commande à traiter par l'interprète V1 |
 
 L'interprète appelle d'abord `contacts_executer` d'Adam avec les mêmes `argc` et `argv`, puis les commandes V1 si le retour vaut 1. Détails dans [phase3_adam/README.md](phase3_adam/README.md).
@@ -438,17 +438,18 @@ Une autorité de certification est simulée par une blockchain : chaque déclara
 
 | Élément du sujet | Module | État |
 |---|---|---|
-| structures de la blockchain, des blocs et des transactions | `phase5_blockchain/blockchain.h` | ✅ |
-| Genesis non miné et sans transaction | `phase5_blockchain/blockchain.c` | ✅ |
+| structures de la blockchain, des blocs et des transactions (header `bc.h` du sujet) | `phase5_blockchain/bc.h` | ✅ |
+| Genesis non miné et sans transaction | `phase5_blockchain/bc.c` | ✅ |
 | file des nouvelles transactions | `phase5_adam/file_requetes.c` (journal), `phase5_blockchain/registre.c` (transactions payées) | ✅ |
-| hash SHA-256 des transactions et des blocs, arbre de Merkle | `phase5_blockchain/blockchain.c`, `phase5_adam/merkle.c` | ✅ |
+| hash SHA-256 des transactions et des blocs, arbre de Merkle | `phase5_blockchain/bc.c`, `phase5_adam/merkle.c` | ✅ |
 | minage (nonce, difficulté 4), mineur tiré au hasard, rétribution en tokens | `phase5_blockchain/registre.c` | ✅ |
 | comptes : 100 tokens par utilisateur, 1000 pour l'Institution, coût N vérifié | `phase5_blockchain/registre.c` | ✅ |
-| test d'intégrité : Genesis, chaînage, hash des blocs, racines de Merkle | `phase5_blockchain/blockchain.c` | ✅ |
+| test d'intégrité : Genesis, chaînage, hash des blocs, racines de Merkle | `phase5_blockchain/bc.c` | ✅ |
 | génération d'un bloc à partir des nouvelles transactions | `phase5_blockchain/registre.c` | ✅ |
 | main qui gère la boucle principale (menu) | `phase5_blockchain/main_registre.c`, commande `registre` de `diypg` | ✅ |
 | affichage de la blockchain ou d'un bloc, propriétaire d'une clef, clefs de quelqu'un, clef révoquée ou non, date de création | `phase5_blockchain/menu_registre.c` | ✅ |
 | événements NCK, RCK, NSK, RSK | requêtes de `phase4_digest/certification.c` | ✅ |
+| identité de l'émetteur (email et clefs publiques) | `phase5_blockchain/bc.c`, `registre.c`, menu (choix 10 et 11) | ✅ |
 
 ### Merkle et file des requêtes : `phase5_adam/`
 
@@ -458,9 +459,12 @@ Une autorité de certification est simulée par une blockchain : chaque déclara
 
 `test_phase5_adam` est lancé par `make test` et `python tester.py`. Il compare les racines à des valeurs de référence et vérifie la lecture des quatre types de demandes, l'ordre de la file et le rejet des lignes altérées.
 
-### Blockchain : `phase5_blockchain/blockchain.h`
+### Blockchain : `phase5_blockchain/bc.h` et `bc.c`
 
-- **Transaction** : un client (`user1` à `user5`) paie `montant` tokens à l'Institution pour archiver une requête `certify` / `revoke`. Son identifiant est le SHA-256 de `"<émetteur> <montant> <ligne de la requête>"`, la ligne étant au format du journal (avec son propre digest).
+`bc.h` est le header que décrit le sujet : il définit la blockchain, les blocs, les transactions et les comptes (comme `Account` dans le header `bc_rsa.h` fourni, que le sujet permet de remplacer par le sien).
+
+- **Compte** : nom, adresse mail et solde en tokens.
+- **Transaction** : un client (`user1` à `user5`) paie `montant` tokens à l'Institution pour archiver une requête `certify` / `revoke`. Elle garde son identité : son nom et son adresse mail au moment de la requête. Son identifiant est le SHA-256 de `"<émetteur> <email> <montant> <ligne de la requête>"`, la ligne étant au format du journal (avec son propre digest) : changer l'adresse d'une transaction archivée (usurpation d'identité) est détecté par le test d'intégrité.
 - **Bloc** : numéro, date, hash du bloc précédent, racine de Merkle des identifiants (avec `merkle_racine`), nonce, mineur, au plus 5 transactions. Son hash est le SHA-256 de `"<numéro> <date> <hash précédent> <racine> <nombre de transactions> <mineur> <nonce>"`.
 - **Genesis** : bloc 0, hash précédent nul (64 zéros), nonce 0, aucune transaction, non miné. Sa racine est le SHA-256 de `"Genesis"`.
 - **Minage** : la nonce est incrémentée jusqu'à ce que le hash commence par 4 zéros (`BC_DIFFICULTE`).
@@ -472,8 +476,9 @@ Une autorité de certification est simulée par une blockchain : chaque déclara
 1. Une **nouvelle transaction** reprend une requête du journal de `certify` / `revoke` pour un client. Elle coûte 10 tokens (`REG_COUT`), débités seulement si son solde suffit, et crédités à l'Institution. Elle est mise en file. Relire le même journal ne soumet pas deux fois la même requête.
 2. Au **minage**, un mineur est tiré au hasard parmi les utilisateurs. Il vérifie les cinq premières transactions de la file, mine le bloc et reçoit 5 tokens de l'Institution (`REG_RECOMPENSE`). Une transaction refusée est remboursée. Le minage est bloqué si la chaîne est altérée.
 3. Les comptes de départ sont de 100 tokens par utilisateur et 1000 pour l'Institution. Les paiements, remboursements et récompenses ne sont que des transferts : le total des tokens ne change pas.
+4. Chaque compte a une adresse mail (`user1@diypg.fr` à `user5@diypg.fr`, `institution@diypg.fr` par défaut), modifiable depuis le menu. L'identité d'un utilisateur affiche son adresse et ses clefs publiques archivées, avec leur date et leur état. C'est ce qui manque à Assurancetourix dans l'exemple du sujet : l'adresse de la transaction de HCL n'est pas celle d'Astérix.
 
-Le registre est enregistré dans un fichier texte (`diypg_registre.txt` par défaut) : paramètres, comptes, blocs, transactions et file d'attente. Au chargement, un fichier mal formé est refusé sans perdre l'état courant ; une chaîne bien formée mais altérée est chargée avec un avertissement qui désigne le bloc, et le minage reste bloqué.
+Le registre est enregistré dans un fichier texte (`diypg_registre.txt` par défaut, format version 2) : paramètres, comptes avec leur adresse mail, blocs, transactions et file d'attente. Au chargement, un fichier mal formé est refusé sans perdre l'état courant ; une chaîne bien formée mais altérée est chargée avec un avertissement qui désigne le bloc, et le minage reste bloqué.
 
 ### Lancer le registre
 
@@ -490,7 +495,7 @@ ou directement : `build/bin/diypg_registre [registre [journal]]`. Le menu propos
 
 | Choix | Action |
 |---|---|
-| 1 | comptes et nombre de transactions en attente |
+| 1 | comptes (solde et adresse mail) et nombre de transactions en attente |
 | 2 | nouvelle transaction : requêtes du journal pour un utilisateur |
 | 3 | miner un bloc |
 | 4, 5 | afficher la blockchain, un bloc |
@@ -498,6 +503,8 @@ ou directement : `build/bin/diypg_registre [registre [journal]]`. Le menu propos
 | 7 | propriétaire d'une clef (E et N en hexadécimal) |
 | 8 | clefs d'un utilisateur, avec leur date et leur état |
 | 9 | état d'une clef : révoquée ou non, date de création |
+| 10 | identité d'un utilisateur : adresse mail et clefs publiques archivées |
+| 11 | modifier l'adresse mail d'un utilisateur |
 | 0 | enregistrer et quitter |
 
 ### Tests de la phase 5
