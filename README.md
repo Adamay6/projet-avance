@@ -1,4 +1,4 @@
-# DIYPG — phases 1 à 4
+# DIYPG — phases 1 à 5
 
 Version commune des parties de Nada, Adam, Loann et Malek. Le point de départ est le commit `3772eaba` de la branche `phase1`.
 
@@ -11,7 +11,7 @@ git clone --branch phase3 https://github.com/nadaaraba/projet-avance.git
 cd projet-avance
 ```
 
-Le groupe utilise une branche par phase : `phase1` (version commune de la phase 1), `phase2`, `phase3` et `phase4`. Chaque branche contient aussi les phases précédentes. Voir [Phase 2 — RSA avec GMP](#phase-2--rsa-avec-gmp) et [Phase 3 — interprète et annuaire de clefs](#phase-3--interprète-et-annuaire-de-clefs).
+Le groupe utilise une branche par phase : `phase1` (version commune de la phase 1), `phase2`, `phase3`, `phase4` et `phase5`. Chaque branche contient aussi les phases précédentes. Voir [Phase 2 — RSA avec GMP](#phase-2--rsa-avec-gmp) et [Phase 3 — interprète et annuaire de clefs](#phase-3--interprète-et-annuaire-de-clefs).
 
 ## Compiler et tester
 
@@ -100,8 +100,11 @@ Les exécutables sont dans `build/bin` :
 - `test_integration` : intégration des phases 1 à 3, échange de fichiers chiffrés entre deux utilisateurs ;
 - `test_interprete` : phase 3, table des clefs, commandes V1, sauvegarde chiffrée et boucle de lecture ;
 - `diypg` : **le programme principal** de l'application (voir [Lancer DIYPG](#lancer-diypg)) ;
-- `test_digest` : phase 4, digest SHA-256 de fichiers, requêtes `certify` et `revoke`.
-- `test_signatures` : phase 4 (Adam), signature et vérification de fichiers.
+- `test_digest` : phase 4, digest SHA-256 de fichiers, requêtes `certify` et `revoke` ;
+- `test_signatures` : phase 4 (Adam), signature et vérification de fichiers ;
+- `test_phase5_adam` : phase 5 (Adam), arbre de Merkle et file des requêtes ;
+- `test_blockchain` : phase 5, blockchain, minage, intégrité, comptes, registre et menu ;
+- `diypg_registre` : phase 5, programme du registre des clefs (voir [Phase 5](#phase-5--registre-dauthentification-des-clefs-publiques)).
 
 Sous Windows, les noms finissent par `.exe`. Le main crée ses fichiers dans le dossier depuis lequel il est lancé : utiliser le lanceur ou `make test` permet de garder tous ces fichiers dans `build/tests`. La commande `clean` enlève uniquement le dossier `build`.
 
@@ -125,6 +128,9 @@ Le workflow GitHub Actions compile et teste sur Windows avec GCC, Linux avec GCC
 - `phase3_adam/` : phase 3, contacts V2 et syntaxe `contact/clef`.
 - `phase3_interprete/` : phase 3, table des clefs, interprète (commandes V1, aiguillage, messages, save/load) et `main` de l'application.
 - `phase4_digest/` : phase 4, SHA-256 fourni par le sujet, digest de fichiers, requêtes `certify` et `revoke`.
+- `phase4_adam/` : phase 4, signature et vérification de fichiers (`signtext`, `verifysign`).
+- `phase5_adam/` : phase 5, arbre de Merkle et file des requêtes.
+- `phase5_blockchain/` : phase 5, blockchain, registre (comptes, minage, intégrité), menu et programme `diypg_registre`.
 
 Les changements par rapport au dépôt de départ sont notés dans [MODIFICATIONS.md](MODIFICATIONS.md). Les commentaires des parties conservées ont été gardés.
 
@@ -263,6 +269,7 @@ La syntaxe suit le document `interprète.pdf` du sujet. `<keyid>` désigne une c
 | `bin-2b64 <filein> <fileout>`, `b64-2bin <filein> <fileout>` | `phase3_interprete/` | fonctions Base64 de la phase 1 |
 | `save [<fileout>]`, `load [<filein>]` | `phase3_interprete/` | fichier chiffré avec une clef par défaut, droits 0600 |
 | `certify <keyid>`, `revoke <keyid>` (phase 4) | `phase4_digest/` | requête ajoutée à `diypg_requetes.txt`, voir [Phase 4](#phase-4--signatures-et-hash) |
+| `registre [<fichier>]` (phase 5) | `phase5_blockchain/` | menu de la blockchain sur le journal de `certify` / `revoke`, voir [Phase 5](#phase-5--registre-dauthentification-des-clefs-publiques) |
 | `main` de l'application (boucle de lecture, découpage, aide) | `phase3_interprete/` | `diypg`, mode interactif ou rejeu d'un script |
 
 ### Lancer DIYPG
@@ -299,6 +306,7 @@ Validée par le groupe. Elle définit :
 | `RSA_*` | -1 à -5 | chiffrement et fichiers (`phase1_adam/chiffrement.h`) |
 | `CMD_ERREUR_SYNTAXE`, `_ID_INCONNU`, `_TYPE`, `_PAS_DE_PRIVEE`, `_AMBIGU`, `_DOUBLON`, `_MEMOIRE`, `_FORMAT`, `_INCONNUE`, `_SIGNATURE` | -10 à -19 | interprète (`interpreteur.h`) |
 | `CONTACTS_*` | -20 à -30 | contacts (`phase3_adam/contacts.h`), texte avec `contacts_message_erreur` |
+| `BC_ERREUR_*` | -40 à -48 | blockchain et registre (`phase5_blockchain/blockchain.h`), texte avec `bc_message` |
 | `CONTACTS_COMMANDE_INCONNUE` | 1 | commande à traiter par l'interprète V1 |
 
 L'interprète appelle d'abord `contacts_executer` d'Adam avec les mêmes `argc` et `argv`, puis les commandes V1 si le retour vaut 1. Détails dans [phase3_adam/README.md](phase3_adam/README.md).
@@ -393,10 +401,74 @@ NCK 1700000000 perso crypt 10001 100040003 0c41e0e3ab50f62ba86bb6b9b6253f471c1a2
 
 `test_signatures` passe par l'interprète pour tester les deux formats de signature avec des valeurs de référence. Il couvre l'échange de clefs entre contacts, un fichier vide ou chiffré, la modification d'un octet, une signature abîmée et une mauvaise clef.
 
-## Phase 5 — Merkle et file des requêtes
+## Phase 5 — registre d'authentification des clefs publiques
+
+Une autorité de certification est simulée par une blockchain : chaque déclaration ou révocation de clef publique demandée avec `certify` / `revoke` devient une transaction archivée dans un bloc miné.
+
+| Élément du sujet | Module | État |
+|---|---|---|
+| structures de la blockchain, des blocs et des transactions | `phase5_blockchain/blockchain.h` | ✅ |
+| Genesis non miné et sans transaction | `phase5_blockchain/blockchain.c` | ✅ |
+| file des nouvelles transactions | `phase5_adam/file_requetes.c` (journal), `phase5_blockchain/registre.c` (transactions payées) | ✅ |
+| hash SHA-256 des transactions et des blocs, arbre de Merkle | `phase5_blockchain/blockchain.c`, `phase5_adam/merkle.c` | ✅ |
+| minage (nonce, difficulté 4), mineur tiré au hasard, rétribution en tokens | `phase5_blockchain/registre.c` | ✅ |
+| comptes : 100 tokens par utilisateur, 1000 pour l'Institution, coût N vérifié | `phase5_blockchain/registre.c` | ✅ |
+| test d'intégrité : Genesis, chaînage, hash des blocs, racines de Merkle | `phase5_blockchain/blockchain.c` | ✅ |
+| génération d'un bloc à partir des nouvelles transactions | `phase5_blockchain/registre.c` | ✅ |
+| main qui gère la boucle principale (menu) | `phase5_blockchain/main_registre.c`, commande `registre` de `diypg` | ✅ |
+| affichage de la blockchain ou d'un bloc, propriétaire d'une clef, clefs de quelqu'un, clef révoquée ou non, date de création | `phase5_blockchain/menu_registre.c` | ✅ |
+| événements NCK, RCK, NSK, RSK | requêtes de `phase4_digest/certification.c` | ✅ |
+
+### Merkle et file des requêtes : `phase5_adam/`
 
 `merkle_racine` reçoit les empreintes de 32 octets dans l'ordre des transactions. À chaque niveau, elle hache les paires écrites en hexadécimal minuscule, sans séparateur, en répétant la dernière empreinte si le nombre est impair. Avec une seule feuille, la racine est cette feuille. Pour un bloc vide comme le Genesis, la représentation de la racine relève du format de bloc.
 
 `file_requetes_charger` relit le journal produit par `certify` et `revoke`. Les demandes valides sont mises en file dans l'ordre du fichier. Si une ligne est invalide, la fonction donne son numéro et conserve la file précédente. Le chargement laisse le journal intact. L'empreinte d'une demande sert à contrôler sa ligne. L'identifiant d'une transaction dépendra de son format dans la blockchain.
 
 `test_phase5_adam` est lancé par `make test` et `python tester.py`. Il compare les racines à des valeurs de référence et vérifie la lecture des quatre types de demandes, l'ordre de la file et le rejet des lignes altérées.
+
+### Blockchain : `phase5_blockchain/blockchain.h`
+
+- **Transaction** : un client (`user1` à `user5`) paie `montant` tokens à l'Institution pour archiver une requête `certify` / `revoke`. Son identifiant est le SHA-256 de `"<émetteur> <montant> <ligne de la requête>"`, la ligne étant au format du journal (avec son propre digest).
+- **Bloc** : numéro, date, hash du bloc précédent, racine de Merkle des identifiants (avec `merkle_racine`), nonce, mineur, au plus 5 transactions. Son hash est le SHA-256 de `"<numéro> <date> <hash précédent> <racine> <nombre de transactions> <mineur> <nonce>"`.
+- **Genesis** : bloc 0, hash précédent nul (64 zéros), nonce 0, aucune transaction, non miné. Sa racine est le SHA-256 de `"Genesis"`.
+- **Minage** : la nonce est incrémentée jusqu'à ce que le hash commence par 4 zéros (`BC_DIFFICULTE`).
+- **Intégrité** (`bc_verifier`) : Genesis présent et intact, numérotation, chaînage des hash, identifiant de chaque transaction, digest de chaque requête, racine de Merkle, hash et difficulté de chaque bloc. Le premier bloc altéré et la raison sont donnés.
+- **Règles** : une requête n'est archivée qu'une fois (pas de rejeu) ; une clef déjà déclarée, même révoquée, ne peut pas l'être de nouveau ; seule une clef active peut être révoquée, et seulement par le client qui l'a déclarée.
+
+### Registre et comptes : `phase5_blockchain/registre.h`
+
+1. Une **nouvelle transaction** reprend une requête du journal de `certify` / `revoke` pour un client. Elle coûte 10 tokens (`REG_COUT`), débités seulement si son solde suffit, et crédités à l'Institution. Elle est mise en file. Relire le même journal ne soumet pas deux fois la même requête.
+2. Au **minage**, un mineur est tiré au hasard parmi les utilisateurs. Il vérifie les cinq premières transactions de la file, mine le bloc et reçoit 5 tokens de l'Institution (`REG_RECOMPENSE`). Une transaction refusée est remboursée. Le minage est bloqué si la chaîne est altérée.
+3. Les comptes de départ sont de 100 tokens par utilisateur et 1000 pour l'Institution. Les paiements, remboursements et récompenses ne sont que des transferts : le total des tokens ne change pas.
+
+Le registre est enregistré dans un fichier texte (`diypg_registre.txt` par défaut) : paramètres, comptes, blocs, transactions et file d'attente. Au chargement, un fichier mal formé est refusé sans perdre l'état courant ; une chaîne bien formée mais altérée est chargée avec un avertissement qui désigne le bloc, et le minage reste bloqué.
+
+### Lancer le registre
+
+Depuis l'interprète, après `certify` / `revoke` :
+
+```text
+diypg> newkeys perso crypt
+diypg> certify perso
+Requete NCK pour perso ajoutee a diypg_requetes.txt
+diypg> registre
+```
+
+ou directement : `build/bin/diypg_registre [registre [journal]]`. Le menu propose :
+
+| Choix | Action |
+|---|---|
+| 1 | comptes et nombre de transactions en attente |
+| 2 | nouvelle transaction : requêtes du journal pour un utilisateur |
+| 3 | miner un bloc |
+| 4, 5 | afficher la blockchain, un bloc |
+| 6 | vérifier l'intégrité |
+| 7 | propriétaire d'une clef (E et N en hexadécimal) |
+| 8 | clefs d'un utilisateur, avec leur date et leur état |
+| 9 | état d'une clef : révoquée ou non, date de création |
+| 0 | enregistrer et quitter |
+
+### Tests de la phase 5
+
+`test_blockchain` vérifie le Genesis (dont sa racine), le minage et le chaînage, et que chaque altération est détectée au bon bloc : transaction modifiée, racine ou hash recalculés sans miner, requête falsifiée puis re-minée, Genesis modifié, bloc supprimé. Il couvre aussi les règles (rejeu, double déclaration, révocation par un autre client), les comptes (solde insuffisant, remboursement, récompense, total constant), plusieurs blocs quand plus de cinq transactions attendent, l'enregistrement et le rechargement (fichier altéré, tronqué ou absent), les recherches, le menu rejoué depuis un script et la commande `registre` de l'interprète. Le lanceur Python relit ensuite le registre produit et recalcule avec `hashlib`, sans le code C, chaque identifiant de transaction, chaque racine de Merkle, chaque hash de bloc, le chaînage et la difficulté.
