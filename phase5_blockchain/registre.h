@@ -12,7 +12,7 @@
 #ifndef REGISTRE_H
 #define REGISTRE_H
 
-#include "blockchain.h"
+#include "bc.h"
 
 #define REG_INSTITUTION "Institution"
 #define REG_NB_UTILISATEURS 5           /* user1 ... user5 */
@@ -22,10 +22,9 @@
 #define REG_RECOMPENSE 5                /* n < N : retribution du mineur */
 #define REG_FICHIER "diypg_registre.txt"
 
-typedef struct {
-    char nom[BC_NOM_TAILLE];
-    int64_t solde;
-} reg_compte_t;
+#define REG_DOMAINE "diypg.fr"        /* adresses par defaut : user1@diypg.fr, institution@diypg.fr */
+
+typedef bc_compte_t reg_compte_t;    /* compte : nom, adresse mail, solde (bc.h) */
 
 typedef struct {
     blockchain_t chaine;
@@ -45,6 +44,10 @@ void registre_liberer(registre_t *reg);
 
 /* Compte d'un utilisateur ou de l'Institution, NULL si inconnu. */
 reg_compte_t *registre_compte(registre_t *reg, const char *nom);
+
+/* Change l'adresse mail d'un compte (identite de l'emetteur). Les transactions deja archivees gardent
+ * l'adresse de leur creation. BC_SUCCES, BC_ERREUR_COMPTE ou BC_ERREUR_PARAMETRE (adresse invalide). */
+int registre_modifier_email(registre_t *reg, const char *nom, const char *email);
 
 /*
  * Nouvelle transaction de l'utilisateur vers l'Institution. Verifie que l'utilisateur existe
@@ -72,7 +75,7 @@ int registre_importer(registre_t *reg, const char *utilisateur, const char *jour
 int registre_miner(registre_t *reg, char mineur[BC_NOM_TAILLE], size_t *nb_tx, size_t *refusees);
 
 /*
- * Fichier texte du registre (parametres, comptes, blocs, transactions, file). registre_charger remplace
+ * Fichier texte du registre, version 2 (parametres, comptes avec adresse mail, blocs, transactions, file). registre_charger remplace
  * le registre seulement si le fichier est lisible et bien forme ; l'integrite de la chaine est a verifier
  * ensuite avec bc_verifier, pour pouvoir signaler le bloc altere.
  */

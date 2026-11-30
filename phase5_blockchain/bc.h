@@ -1,6 +1,8 @@
-/// \file blockchain.h
+/// \file bc.h
 /// \author Nada ARABA
 /// \brief Phase 5 : blockchain du registre d'authentification des clefs publiques.
+///        Ce header (bc.h, comme dans le sujet) decrit la structure de la blockchain, des blocs,
+///        des transactions et des comptes (Account du header bc_rsa.h fourni).
 ///
 /// Une transaction archive une requete certify / revoke (NCK, NSK, RCK, RSK) payee par un client.
 /// Un bloc contient au plus BC_MAX_TX transactions, la racine de Merkle de leurs identifiants
@@ -8,11 +10,11 @@
 /// commence par `difficulte` zeros. Le Genesis n'est pas mine et ne contient aucune transaction.
 ///
 /// Textes haches (SHA-256, resultat en hexadecimal minuscule) :
-///   transaction : "<emetteur> <montant> <ligne de la requete>"   (ligne au format de certification.h)
+///   transaction : "<emetteur> <email> <montant> <ligne de la requete>"   (ligne au format de certification.h)
 ///   bloc        : "<index> <horodatage> <hash precedent> <racine> <nb_tx> <mineur> <nonce>"
 ///   racine      : merkle_racine des identifiants de transactions ; pour le Genesis, SHA-256 de "Genesis".
-#ifndef BLOCKCHAIN_H
-#define BLOCKCHAIN_H
+#ifndef BC_H
+#define BC_H
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -23,6 +25,7 @@
 #define BC_MAX_TX 5             /* transactions par bloc */
 #define BC_GENESIS "Genesis"
 #define BC_NOM_TAILLE (NAME_MAX_SIZE + 1)
+#define BC_EMAIL_TAILLE 64      /* adresse mail de l'emetteur, '\0' compris */
 
 /* Codes de retour de la phase 5, a partir de -40 (pas de collision avec RSA_*, CMD_*, CONTACTS_*). */
 typedef enum {
@@ -38,8 +41,16 @@ typedef enum {
     BC_ERREUR_COMPTE = -48       /* utilisateur inconnu */
 } bc_resultat_t;
 
+/* Compte d'un client ou de l'Institution, avec son identite (sujet : « identite de l'emetteur »). */
+typedef struct {
+    char nom[BC_NOM_TAILLE];
+    char email[BC_EMAIL_TAILLE];
+    int64_t solde;                  /* tokens */
+} bc_compte_t;
+
 typedef struct {
     char emetteur[BC_NOM_TAILLE];   /* client qui paie la transaction (user1 ... userN) */
+    char email[BC_EMAIL_TAILLE];    /* son adresse mail, archivee avec la transaction */
     int64_t montant;                /* tokens verses a l'Institution */
     certif_demande_t demande;       /* requete certify / revoke */
     char txid[DIGEST_HEX_TAILLE];   /* SHA-256 de la transaction */
@@ -80,8 +91,11 @@ typedef struct {
 /* Ligne de la requete, au format de certification.h (avec son digest, sans '\n'). */
 void bc_ligne_requete(const certif_demande_t *demande, char ligne[CERTIF_LIGNE_MAX]);
 
+/* Adresse mail acceptee : 3 a 63 caracteres imprimables sans espace, un seul '@' entoure de texte. */
+int bc_email_valide(const char *email);
+
 /* Remplit la transaction et calcule son identifiant. BC_SUCCES ou BC_ERREUR_PARAMETRE. */
-int bc_transaction_creer(bc_transaction_t *tx, const char *emetteur, int64_t montant,
+int bc_transaction_creer(bc_transaction_t *tx, const char *emetteur, const char *email, int64_t montant,
                          const certif_demande_t *demande);
 /* Recalcule l'identifiant d'une transaction. */
 void bc_transaction_hash(const bc_transaction_t *tx, char txid[DIGEST_HEX_TAILLE]);
@@ -125,6 +139,8 @@ void bc_afficher_bloc(const bc_bloc_t *bloc, FILE *sortie);
 void bc_afficher(const blockchain_t *bc, FILE *sortie);
 /* Clefs declarees par un emetteur, avec leur etat. Retourne le nombre de clefs affichees. */
 size_t bc_afficher_clefs(const blockchain_t *bc, const char *emetteur, FILE *sortie);
+/* Identite d'un emetteur : nom, adresse mail et clefs publiques archivees. */
+void bc_afficher_identite(const blockchain_t *bc, const bc_compte_t *compte, FILE *sortie);
 
 const char *bc_message(int code);
 

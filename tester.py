@@ -34,7 +34,7 @@ CONTACTS_ADAM = ["phase3_adam/contacts.c", "phase3_adam/contacts_io.c",
 DIYPG = (RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA + INTERPRETE
          + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c"] + DIGEST + ["phase4_adam/signature.c"]
          + ["phase5_adam/merkle.c", "phase5_adam/file_requetes.c"]
-         + ["phase5_blockchain/" + nom + ".c" for nom in ("blockchain", "registre", "menu_registre")])
+         + ["phase5_blockchain/" + nom + ".c" for nom in ("bc", "registre", "menu_registre")])
 PROGRAMMES = {
     "test_phase1": COMMUN + ["phase1_adam/tests_chiffrement.c",
                            "phase1_loann/tests_base64.c",
@@ -285,10 +285,10 @@ def verifier_registre(chemin):
         position += 1
         txids = []
         for _ in range(int(nb_tx)):
-            _, emetteur, montant, txid, requete = lignes[position].split(" ", 4)
+            _, emetteur, email, montant, txid, requete = lignes[position].split(" ", 5)
             position += 1
             tete, digest = requete.rsplit(" ", 1)
-            if h(tete) != digest or h(emetteur + " " + montant + " " + requete) != txid:
+            if h(tete) != digest or h(" ".join((emetteur, email, montant, requete))) != txid:
                 raise RuntimeError("Transaction incorrecte dans le bloc %d du registre." % numero)
             txids.append(txid)
         attendue = merkle(txids) if txids else h("Genesis")
@@ -311,7 +311,7 @@ def rejouer_demo():
     resultat = lancer("diypg", "demo", "../../../tests/demo.txt", stdout=subprocess.PIPE)
     texte = resultat.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
     attendus = ("Script termine : 0 commande(s) en erreur.", "Signature valide.",
-                "Integrite verifiee", "revoquee le")
+                "Integrite verifiee", "revoquee le", "Identite de user1 : alice@exemple.fr")
     manquants = [a for a in attendus if a not in texte]
     if manquants:
         print(texte, end="", flush=True)

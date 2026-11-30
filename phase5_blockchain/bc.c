@@ -1,10 +1,10 @@
-/// \file blockchain.c
+/// \file bc.c
 /// \author Nada ARABA
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "blockchain.h"
+#include "bc.h"
 #include "../phase5_adam/merkle.h"
 #include "../phase3_interprete/table_clefs.h"   /* table_identifiant_valide */
 
@@ -40,18 +40,32 @@ void bc_ligne_requete(const certif_demande_t *d, char ligne[CERTIF_LIGNE_MAX]) {
 }
 
 void bc_transaction_hash(const bc_transaction_t *tx, char txid[DIGEST_HEX_TAILLE]) {
-    char requete[CERTIF_LIGNE_MAX], texte[CERTIF_LIGNE_MAX + 2 * BC_NOM_TAILLE + 32];
+    char requete[CERTIF_LIGNE_MAX], texte[CERTIF_LIGNE_MAX + BC_NOM_TAILLE + BC_EMAIL_TAILLE + 32];
     bc_ligne_requete(&tx->demande, requete);
-    int n = snprintf(texte, sizeof texte, "%s %" PRId64 " %s", tx->emetteur, tx->montant, requete);
+    int n = snprintf(texte, sizeof texte, "%s %s %" PRId64 " %s", tx->emetteur, tx->email, tx->montant, requete);
     hash_texte(texte, n > 0 ? (size_t)n : 0, txid);
 }
 
-int bc_transaction_creer(bc_transaction_t *tx, const char *emetteur, int64_t montant,
+int bc_email_valide(const char *email) {
+    size_t taille, arobases = 0;
+    if (email == NULL) return 0;
+    taille = strlen(email);
+    if (taille < 3 || taille >= BC_EMAIL_TAILLE || email[0] == '@' || email[taille - 1] == '@') return 0;
+    for (size_t i = 0; i < taille; i++) {
+        unsigned char c = (unsigned char)email[i];
+        if (c <= 32 || c >= 127) return 0;   /* pas d'espace ni de caractere de controle */
+        if (c == '@') arobases++;
+    }
+    return arobases == 1;
+}
+
+int bc_transaction_creer(bc_transaction_t *tx, const char *emetteur, const char *email, int64_t montant,
                          const certif_demande_t *demande) {
     if (tx == NULL || emetteur == NULL || demande == NULL || montant < 0 ||
-        !table_identifiant_valide(emetteur)) return BC_ERREUR_PARAMETRE;
+        !table_identifiant_valide(emetteur) || !bc_email_valide(email)) return BC_ERREUR_PARAMETRE;
     memset(tx, 0, sizeof *tx);
     strcpy(tx->emetteur, emetteur);
+    strcpy(tx->email, email);
     tx->montant = montant;
     tx->demande = *demande;
     bc_transaction_hash(tx, tx->txid);
@@ -258,10 +272,10 @@ void bc_afficher_bloc(const bc_bloc_t *b, FILE *sortie) {
     for (size_t t = 0; t < b->nb_tx; t++) {
         const bc_transaction_t *tx = &b->tx[t];
         const certif_demande_t *d = &tx->demande;
-        fprintf(sortie, "    %s %s %s (%s) E=%" PRIx64 " N=%" PRIx64 " : %s -> Institution, %" PRId64
+        fprintf(sortie, "    %s %s %s (%s) E=%" PRIx64 " N=%" PRIx64 " : %s <%s> -> Institution, %" PRId64
                         " tokens, requete du ",
                 certif_code(d->action, d->type), tx->emetteur, d->id, d->type == CLEF_SIGN ? "sign" : "crypt",
-                d->publique.E, d->publique.N, tx->emetteur, tx->montant);
+                d->publique.E, d->publique.N, tx->emetteur, tx->email, tx->montant);
         ecrire_date(d->date, sortie);
         fprintf(sortie, "\n      txid %s\n", tx->txid);
     }
@@ -294,6 +308,11 @@ size_t bc_afficher_clefs(const blockchain_t *bc, const char *emetteur, FILE *sor
         }
     }
     return nombre;
+}
+
+void bc_afficher_identite(const blockchain_t *bc, const bc_compte_t *compte, FILE *sortie) {
+    fprintf(sortie, "Identite de %s : %s\nClefs publiques archivees :\n", compte->nom, compte->email);
+    if (bc_afficher_clefs(bc, compte->nom, sortie) == 0) fputs("  (aucune)\n", sortie);
 }
 
 const char *bc_message(int code) {

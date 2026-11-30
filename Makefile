@@ -32,7 +32,7 @@ INTERPRETE = phase3_interprete/interprete.c
 DIGEST = phase4_digest/sha256.c phase4_digest/sha256_utils.c phase4_digest/digest.c phase4_digest/certification.c
 SIGNATURE_ADAM = phase4_adam/signature.c
 REGISTRE_ADAM = phase5_adam/merkle.c phase5_adam/file_requetes.c
-BLOCKCHAIN = phase5_blockchain/blockchain.c phase5_blockchain/registre.c phase5_blockchain/menu_registre.c
+BLOCKCHAIN = phase5_blockchain/bc.c phase5_blockchain/registre.c phase5_blockchain/menu_registre.c
 CONTACTS_ADAM = phase3_adam/contacts.c phase3_adam/contacts_io.c phase3_adam/contacts_commandes.c
 TESTS_CONTACTS = $(BIN)/test_contacts$(EXE) $(BIN)/test_contacts_memoire$(EXE) \
                  $(BIN)/rejouer_contacts$(EXE)
@@ -166,8 +166,8 @@ test: all test-reference
 	cd build/tests/demo && ../../bin/diypg$(EXE) ../../../tests/demo.txt > demo_sortie.txt
 	cd build/tests/demo && grep -q "Script termine : 0 commande(s) en erreur." demo_sortie.txt && \
 	  grep -q "Signature valide." demo_sortie.txt && grep -q "Integrite verifiee" demo_sortie.txt && \
-	  grep -q "revoquee le" demo_sortie.txt
-	@echo "BILAN Integration - demonstration diypg : 4 verifications, 0 echecs."
+	  grep -q "revoquee le" demo_sortie.txt && grep -q "Identite de user1 : alice@exemple.fr" demo_sortie.txt
+	@echo "BILAN Integration - demonstration diypg : 5 verifications, 0 echecs."
 
 test-reference: $(BIN)/test_base64$(EXE)
 	@mkdir -p build/tests/reference

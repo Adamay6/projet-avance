@@ -31,12 +31,15 @@ verifysign ../../../phase3_interprete/tests/message.txt message.sig alice_sign
 certify alice
 certify alice_sign
 registre demo_registre.txt
+11
+user1
+alice@exemple.fr
 2
 user1
 
 3
 1
-8
+10
 user1
 6
 0

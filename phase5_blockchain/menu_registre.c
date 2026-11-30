@@ -53,6 +53,8 @@ static void afficher_menu(FILE *sortie) {
           "7. Proprietaire d'une clef\n"
           "8. Clefs d'un utilisateur\n"
           "9. Etat d'une clef (revoquee ?, date de creation)\n"
+          "10. Identite d'un utilisateur (email et clefs publiques)\n"
+          "11. Modifier l'email d'un utilisateur\n"
           "0. Enregistrer et quitter\n", sortie);
 }
 
@@ -124,6 +126,23 @@ static void etat_clef(const registre_t *reg, FILE *entree, FILE *sortie, int det
     else fputs("Clef valide (non revoquee).\n", sortie);
 }
 
+static void identite(registre_t *reg, FILE *entree, FILE *sortie) {
+    char nom[64];
+    if (!demander(entree, sortie, "Utilisateur : ", nom, sizeof nom)) return;
+    const reg_compte_t *compte = registre_compte(reg, nom);
+    if (compte == NULL) fprintf(sortie, "Erreur : %s\n", bc_message(BC_ERREUR_COMPTE));
+    else bc_afficher_identite(&reg->chaine, compte, sortie);
+}
+
+static void modifier_email(registre_t *reg, FILE *entree, FILE *sortie) {
+    char nom[64], email[128];
+    if (!demander(entree, sortie, "Utilisateur : ", nom, sizeof nom) ||
+        !demander(entree, sortie, "Nouvel email : ", email, sizeof email)) return;
+    int res = registre_modifier_email(reg, nom, email);
+    if (res == BC_SUCCES) fprintf(sortie, "Email de %s : %s\n", nom, email);
+    else fprintf(sortie, "Erreur : %s\n", res == BC_ERREUR_PARAMETRE ? "adresse mail invalide." : bc_message(res));
+}
+
 int registre_menu(registre_t *reg, const char *fichier, const char *journal, FILE *entree, FILE *sortie) {
     char choix[16], nom[64];
     if (reg == NULL || fichier == NULL || journal == NULL || entree == NULL || sortie == NULL)
@@ -144,6 +163,8 @@ int registre_menu(registre_t *reg, const char *fichier, const char *journal, FIL
                 fputs("Aucune clef declaree par cet utilisateur.\n", sortie);
         }
         else if (strcmp(choix, "9") == 0) etat_clef(reg, entree, sortie, 1);
+        else if (strcmp(choix, "10") == 0) identite(reg, entree, sortie);
+        else if (strcmp(choix, "11") == 0) modifier_email(reg, entree, sortie);
         else fputs("Choix inconnu.\n", sortie);
     }
     int res = registre_sauver(reg, fichier);

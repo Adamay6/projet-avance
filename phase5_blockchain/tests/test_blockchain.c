@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../blockchain.h"
+#include "../bc.h"
 #include "../registre.h"
 #include "../menu_registre.h"
 #include "../../phase1_nada/phase1/phase1.h"
@@ -75,11 +75,17 @@ static void test_genesis_et_minage(void) {
 
     certif_demande_t d1 = requete("perso", CERTIF_DECLARATION, DATE + 1);
     certif_demande_t d2 = requete("signature", CERTIF_DECLARATION, DATE + 2);
-    VERIF(bc_transaction_creer(&tx[0], "user1", 10, &d1) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&tx[1], "user2", 10, &d2) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&tx[1], "user 2", 10, &d2) == BC_ERREUR_PARAMETRE);
-    VERIF(bc_transaction_creer(&tx[1], "user2", -1, &d2) == BC_ERREUR_PARAMETRE);
-    VERIF(bc_transaction_creer(&tx[1], "user2", 10, &d2) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&tx[0], "user1", "user1@diypg.fr", 10, &d1) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&tx[1], "user2", "user2@diypg.fr", 10, &d2) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&tx[1], "user 2", "user2@diypg.fr", 10, &d2) == BC_ERREUR_PARAMETRE);
+    VERIF(bc_transaction_creer(&tx[1], "user2", "user2@diypg.fr", -1, &d2) == BC_ERREUR_PARAMETRE);
+    /* identite de l'emetteur : adresse mail obligatoire et valide */
+    VERIF(bc_transaction_creer(&tx[1], "user2", "sans-arobase", 10, &d2) == BC_ERREUR_PARAMETRE);
+    VERIF(bc_transaction_creer(&tx[1], "user2", NULL, 10, &d2) == BC_ERREUR_PARAMETRE);
+    VERIF(bc_email_valide("asterix@gaule.fr") && bc_email_valide("a@b"));
+    VERIF(!bc_email_valide("@gaule.fr") && !bc_email_valide("asterix@") && !bc_email_valide("a@b@c") &&
+          !bc_email_valide("aste rix@gaule.fr") && !bc_email_valide("") && !bc_email_valide(NULL));
+    VERIF(bc_transaction_creer(&tx[1], "user2", "user2@diypg.fr", 10, &d2) == BC_SUCCES);
     VERIF(strlen(tx[0].txid) == 64 && strcmp(tx[0].txid, tx[1].txid) != 0);
     VERIF(bc_ajouter_bloc(&bc, tx, 2, "user3", DATE + 10) == BC_SUCCES);
     VERIF(bc_ajouter_bloc(&bc, tx, 0, "user3", DATE + 10) == BC_ERREUR_PARAMETRE);
@@ -103,6 +109,12 @@ static void test_genesis_et_minage(void) {
     VERIF(raison(&c, &bloc) != NULL && strcmp(raison(&c, &bloc), "bloc non mine (difficulte)") == 0);
     free(c.blocs);
 
+    /* l'adresse de l'emetteur fait partie du hash : la remplacer (usurpation d'identite) est detecte */
+    c = copie(&bc);
+    strcpy(c.blocs[1].tx[0].email, "asterix@gmail.com");
+    VERIF(raison(&c, &bloc) != NULL && strcmp(raison(&c, &bloc), "transaction modifiee") == 0 && bloc == 1);
+    free(c.blocs);
+
     c = copie(&bc);
     c.blocs[1].tx[1].demande.publique.E = 3;   /* requete falsifiee, tout le reste recalcule et re-mine */
     bc_transaction_hash(&c.blocs[1].tx[1], c.blocs[1].tx[1].txid);
@@ -118,7 +130,7 @@ static void test_genesis_et_minage(void) {
     /* bloc supprime au milieu : le chainage (ou la numerotation) ne correspond plus */
     bc_transaction_t tx3;
     certif_demande_t d3 = requete("travail", CERTIF_DECLARATION, DATE + 3);
-    VERIF(bc_transaction_creer(&tx3, "user1", 10, &d3) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&tx3, "user1", "user1@diypg.fr", 10, &d3) == BC_SUCCES);
     VERIF(bc_ajouter_bloc(&bc, &tx3, 1, "user5", DATE + 20) == BC_SUCCES);
     VERIF(bc_verifier(&bc, NULL, NULL) == BC_SUCCES && bc.nb == 3);
     c = copie(&bc);
@@ -138,12 +150,12 @@ static void test_regles(void) {
     certif_demande_t dd = requete("perso", CERTIF_DECLARATION, DATE + 1);
     certif_demande_t dr = requete("perso", CERTIF_REVOCATION, DATE + 5);
     certif_demande_t dd2 = requete("perso", CERTIF_DECLARATION, DATE + 9);
-    VERIF(bc_transaction_creer(&declare, "user1", 10, &dd) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&autre, "user2", 10, &dd2) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&revoque, "user1", 10, &dr) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&revoque_autre, "user2", 10, &dr) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&redeclare, "user1", 10, &dd2) == BC_SUCCES);
-    VERIF(bc_transaction_creer(&rejeu, "user3", 10, &dd) == BC_SUCCES);   /* meme requete */
+    VERIF(bc_transaction_creer(&declare, "user1", "user1@diypg.fr", 10, &dd) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&autre, "user2", "user2@diypg.fr", 10, &dd2) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&revoque, "user1", "user1@diypg.fr", 10, &dr) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&revoque_autre, "user2", "user2@diypg.fr", 10, &dr) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&redeclare, "user1", "user1@diypg.fr", 10, &dd2) == BC_SUCCES);
+    VERIF(bc_transaction_creer(&rejeu, "user3", "user3@diypg.fr", 10, &dd) == BC_SUCCES);   /* meme requete */
 
     VERIF(!bc_transaction_acceptable(&bc, NULL, 0, &revoque));            /* revoquer avant de declarer */
     VERIF(bc_transaction_acceptable(&bc, NULL, 0, &declare));
@@ -187,6 +199,11 @@ static void test_registre(void) {
     VERIF(registre_initialiser(&reg, DIFFICULTE, 12345) == BC_SUCCES);
     reg.date_fixe = DATE;
     VERIF(reg.comptes[0].solde == 1000 && strcmp(reg.comptes[0].nom, "Institution") == 0);
+    VERIF(strcmp(reg.comptes[0].email, "institution@diypg.fr") == 0 && strcmp(reg.comptes[1].email, "user1@diypg.fr") == 0);
+    VERIF(registre_modifier_email(&reg, "user1", "alice@exemple.fr") == BC_SUCCES);
+    VERIF(registre_modifier_email(&reg, "user1", "pas une adresse") == BC_ERREUR_PARAMETRE);
+    VERIF(registre_modifier_email(&reg, "inconnu", "x@y.fr") == BC_ERREUR_COMPTE);
+    VERIF(strcmp(reg.comptes[1].email, "alice@exemple.fr") == 0);
     for (int i = 1; i <= REG_NB_UTILISATEURS; i++) VERIF(reg.comptes[i].solde == 100);
     const int64_t total = total_tokens(&reg);
     VERIF(registre_miner(&reg, mineur, &nb_tx, &refusees) == BC_ERREUR_FILE_VIDE);
@@ -217,6 +234,7 @@ static void test_registre(void) {
 
     VERIF(registre_miner(&reg, mineur, &nb_tx, &refusees) == BC_SUCCES);
     VERIF(nb_tx == 2 && refusees == 1 && reg.nb_file == 0 && reg.chaine.nb == 2);
+    VERIF(strcmp(reg.chaine.blocs[1].tx[0].email, "alice@exemple.fr") == 0);   /* identite archivee */
     VERIF(reg.comptes[2].solde == 90 + 10 + (strcmp(mineur, "user2") == 0 ? 5 : 0));   /* rembourse */
     reg_compte_t *gagnant = registre_compte(&reg, mineur);
     VERIF(gagnant != NULL && gagnant != &reg.comptes[0]);
@@ -264,7 +282,8 @@ static void test_registre(void) {
             VERIF(strcmp(a->tx[t].txid, b->tx[t].txid) == 0 && strcmp(a->tx[t].demande.digest, b->tx[t].demande.digest) == 0);
     }
     for (int i = 0; i <= REG_NB_UTILISATEURS; i++)
-        VERIF(strcmp(relu.comptes[i].nom, reg.comptes[i].nom) == 0 && relu.comptes[i].solde == reg.comptes[i].solde);
+        VERIF(strcmp(relu.comptes[i].nom, reg.comptes[i].nom) == 0 && relu.comptes[i].solde == reg.comptes[i].solde &&
+              strcmp(relu.comptes[i].email, reg.comptes[i].email) == 0);
     VERIF(bc_verifier(&relu.chaine, NULL, NULL) == BC_SUCCES);
     VERIF(registre_sauver(&reg, "registre_reference.txt") == BC_SUCCES);   /* pour le lanceur Python */
 
@@ -273,7 +292,7 @@ static void test_registre(void) {
     char ligne[1024];
     int remplace = 0;
     while (f != NULL && g != NULL && fgets(ligne, sizeof ligne, f) != NULL) {
-        if (!remplace && strncmp(ligne, "TX user1 10 ", 12) == 0) { ligne[3] = 'U'; remplace = 1; }   /* user1 -> User1 */
+        if (!remplace && strncmp(ligne, "TX user1 alice@exemple.fr 10 ", 29) == 0) { ligne[3] = 'U'; remplace = 1; }   /* user1 -> User1 */
         fputs(ligne, g);
     }
     if (f != NULL) fclose(f);
@@ -317,7 +336,8 @@ static void test_menu(void) {
     VERIF(script != NULL);
     if (script == NULL) return;
     fputs("1\n2\nuser1\n\n3\n6\n7\n10001\n3c7725984e7b9fa1\n9\n10001\n3c7725984e7b9fa1\n8\nuser1\n"
-          "5\n1\n5\n42\n9\nzz\n4\n3\n42\n0\n", script);
+          "5\n1\n5\n42\n9\nzz\n4\n3\n42\n11\nuser1\nalice@exemple.fr\n11\nuser1\npas valide\n"
+          "10\nuser1\n10\nuser5\n10\ninconnu\n0\n", script);
     fclose(script);
     VERIF(registre_initialiser(&reg, DIFFICULTE, 7) == BC_SUCCES);
     FILE *entree = fopen("menu_script.txt", "r"), *sortie = fopen("menu_sortie.txt", "w");
@@ -341,6 +361,12 @@ static void test_menu(void) {
     VERIF(contient("menu_sortie.txt", "Erreur : Aucune transaction en attente."));
     VERIF(contient("menu_sortie.txt", "Choix inconnu."));
     VERIF(contient("menu_sortie.txt", "Registre enregistre dans menu_registre.txt"));
+    VERIF(contient("menu_sortie.txt", "Email de user1 : alice@exemple.fr"));
+    VERIF(contient("menu_sortie.txt", "Erreur : adresse mail invalide."));
+    VERIF(contient("menu_sortie.txt", "Identite de user1 : alice@exemple.fr\nClefs publiques archivees :\nperso (crypt)"));
+    VERIF(contient("menu_sortie.txt", "Identite de user5 : user5@diypg.fr\nClefs publiques archivees :\n  (aucune)"));
+    VERIF(contient("menu_sortie.txt", "Erreur : Utilisateur inconnu."));
+    VERIF(contient("menu_sortie.txt", "user1 <user1@diypg.fr> -> Institution"));   /* transaction affichee */
 
     /* reouverture : registre recharge et verifie */
     VERIF(registre_initialiser(&reg, DIFFICULTE, 7) == BC_SUCCES);
