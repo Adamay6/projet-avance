@@ -190,6 +190,26 @@ Les essais couvrent les clefs générées, les valeurs connues RSA/Base64, les 2
 
 Les tests de fichiers écrivent uniquement leurs données d'essai dans `build/tests` quand ils sont lancés par le Makefile. Les programmes de test renvoient un code non nul si un contrôle échoue.
 
+### Format commun des tests
+
+Pendant la phase 4, on s'est rendu compte que les tests des phases précédentes n'étaient pas tous gérés de la même façon (trois macros différentes, des échecs sur la sortie standard ou d'erreur, six formats de bilan). Pour éviter un surplus de tests, tous les commentaires et toutes les sorties des tests ont été unifiés avec l'en-tête commun [`tests/bilan.h`](tests/bilan.h) :
+
+- chaque contrôle s'écrit `VERIF(condition)` ; il peut servir dans un test, par exemple `if (!VERIF(f != NULL)) return ...` ;
+- chaque échec affiche une ligne `ECHEC <fichier>:<ligne> : <condition>` sur la sortie d'erreur ;
+- chaque programme (ou module de test) se termine par une seule ligne `BILAN <phase> - <module> : <n> verifications, <m> echecs.` sur la sortie standard, et renvoie un code non nul en cas d'échec ;
+- pas de ligne « OK » au fil de l'eau ; les programmes qui servent aussi de démonstration affichent des titres `=== ... ===` ;
+- chaque fichier de test commence par `\file`, `\brief Tests de la phase N : ...` et une `\note` qui renvoie à ce format.
+
+Le lanceur Python relit toutes les lignes `BILAN`, y compris celles de ses propres vérifications indépendantes (Base64, digest, registre, script rejoué, démonstration), et termine par un récapitulatif :
+
+```text
+=== Recapitulatif des tests ===
+  Phase 1 - Base64                                       9 verifications, 0 echecs
+  ...
+  Integration - phases 1 a 5                           101 verifications, 0 echecs
+RECAPITULATIF : 28 bilans, 220885 verifications, 0 echecs.
+```
+
 La suite a été exécutée localement sous Windows x64 avec GCC 16.2.0. Les résultats des vérifications Windows, Linux et macOS sont à consulter dans l'onglet Actions du dépôt pour le commit testé.
 
 ## Phase 2 — RSA avec GMP
@@ -322,15 +342,26 @@ Ils sont compris dans `python3 tester.py` et `make test` :
 
 ### Tests d'intégration
 
-`tests/test_integration.c` fait passer un échange complet par les modules de chacun :
+`tests/test_integration.c` fait passer des échanges complets entre trois utilisateurs (Alice, Bob, Charlie) par les modules des cinq phases :
 
-1. Alice et Bob créent leurs clefs GMP et publient leur clef publique avec `savepub` ;
-2. chacun range la clef de l'autre dans un contact (`import_pubkey_b64`, puis l'annuaire d'Adam) ;
-3. Bob chiffre avec `crypt` vers `alice` ou `alice/perso`, convertit en Base64 pour le mail, Alice repasse en binaire et déchiffre avec `uncrypt` ; idem dans l'autre sens, sur 0 à 100003 octets et un texte UTF-8 ;
-4. un tiers ne lit pas le message, une pièce jointe abîmée ne redonne jamais le clair, une clef `sign` reçue ne sert pas à chiffrer ;
-5. l'annuaire sauvegardé puis rechargé sert toujours à chiffrer.
+1. chacun crée ses clefs GMP et publie sa clef publique avec `savepub` ; chacun range la clef de l'autre dans un contact (`import_pubkey_b64`, puis l'annuaire des contacts) ;
+2. Bob chiffre avec `crypt` vers `alice` ou `alice/perso`, convertit en Base64 pour le mail, Alice repasse en binaire et déchiffre avec `uncrypt` ; idem dans l'autre sens, sur 0 à 100003 octets et un texte UTF-8 ;
+3. un tiers ne lit pas le message, une pièce jointe abîmée ne redonne jamais le clair, une clef `sign` reçue ne sert pas à chiffrer ; l'annuaire sauvegardé puis rechargé sert toujours à chiffrer ;
+4. **phase 4** : Alice signe, Bob vérifie avec la clef `sign` reçue ; un document modifié d'un octet, une mauvaise clef ou une clef `crypt` sont refusés ; un digest chiffré pour Bob n'est vérifiable que par lui ; un document chiffré puis signé est vérifié puis déchiffré ;
+5. **phase 5** : Alice fait certifier ses deux clefs ; Charlie, qui déclare la clef d'Alice sous son nom, est refusé et remboursé ; Bob vérifie dans le registre que la clef reçue appartient à Alice et n'est pas révoquée ; après la révocation par Alice, Bob la voit révoquée ; la chaîne reste intègre, relue à l'identique, et le total des tokens ne change pas.
 
-Le test crée les clefs avec `gen_keys_gmp` et range les clefs reçues avec l'API d'Adam, sans passer par les menus de saisie.
+Le test crée les clefs avec `gen_keys_gmp` et range les clefs reçues avec l'API des contacts, sans passer par les menus de saisie.
+
+### Démonstration
+
+[`tests/demo.txt`](tests/demo.txt) rejoue dans `diypg` tout le parcours, pour la présentation : clefs, chiffrement par blocs et Base64, contact, signature et vérification, `certify`, blockchain (transaction, minage, clefs de l'utilisateur, intégrité), puis `revoke` et sa prise en compte dans la chaîne.
+
+```sh
+mkdir -p build/tests/demo && cd build/tests/demo
+../../bin/diypg ../../../tests/demo.txt
+```
+
+Les clefs étant aléatoires, la sortie change à chaque fois. Les lanceurs vérifient qu'aucune commande n'est en erreur et que la signature, l'intégrité et la révocation apparaissent.
 
 ## Phase 4 — signatures et hash
 
