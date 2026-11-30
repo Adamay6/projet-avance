@@ -1,12 +1,12 @@
 /// \file test_integration.c
 /// \author Nada ARABA
-/// \brief Tests d'integration des phases 1 a 3 : deux utilisateurs echangent des fichiers chiffres
-///        en passant par les modules de chacun, comme le demande le sujet (echange de clefs publiques
-///        et de pieces jointes chiffrees en Base64).
+/// \brief Tests d'integration des phases 1 a 5 : trois utilisateurs echangent des fichiers chiffres et signes
+///        et font certifier leurs clefs, en passant par les modules de chaque phase (echange de clefs
+///        publiques, pieces jointes en Base64, signatures, registre des clefs).
 ///
-/// Modules traverses : clefs GMP (Nada, phase 2), fichiers par blocs (Adam, phase 2),
-/// Base64 et clefs publiques (Loann, phases 1 et 2), commandes crypt / uncrypt / savepub (Nada, phase 3),
-/// contacts et leur sauvegarde (Adam, phase 3).
+/// Modules traverses : clefs GMP et fichiers par blocs (phase 2), Base64 et clefs publiques (phases 1 et 2),
+/// crypt / uncrypt / savepub et contacts (phase 3), signtext / verifysign et certify / revoke (phase 4),
+/// registre des clefs : file, minage, recherche du proprietaire, revocation, integrite (phase 5).
 /// Le script de commandes de l'interprete complet est rejoue a part (phase3_interprete/tests/scenario.txt).
 /// \note Format commun des tests : tests/bilan.h (une ligne ECHEC par echec, une ligne BILAN finale).
 #include <stdio.h>
@@ -19,6 +19,9 @@
 #include "../phase2_loann/base64_v2.h"
 #include "../phase3_nada/commandes_nada.h"
 #include "../phase3_adam/contacts.h"
+#include "../phase4_adam/signature.h"
+#include "../phase4_digest/certification.h"
+#include "../phase5_blockchain/registre.h"
 #include "../console_utf8.h"
 #include "bilan.h"   /* format commun des tests */
 
@@ -152,6 +155,111 @@ static void test_echange(utilisateur_t *alice, utilisateur_t *bob, utilisateur_t
     VERIF(executer(cmd_uncrypt, bob, "uncrypt", "pour_alice.bin", "x.txt", "alice/perso") == CMD_ERREUR_PAS_DE_PRIVEE);
 }
 
+#define DATE 1700000000
+
+static int signer(utilisateur_t *u, const char *fichier, const char *clef, const char *signature, const char *pour) {
+    char *argv[5] = { "signtext", (char *)fichier, (char *)clef, (char *)signature, (char *)pour };
+    remove(signature);   /* signtext exige un fichier de sortie libre */
+    return cmd_signtext(&u->table, pour != NULL ? 5 : 4, argv);
+}
+
+static int verifier(utilisateur_t *u, const char *fichier, const char *signature, const char *clef, const char *privee) {
+    char *argv[5] = { "verifysign", (char *)fichier, (char *)signature, (char *)clef, (char *)privee };
+    return cmd_verifysign(&u->table, privee != NULL ? 5 : 4, argv);
+}
+
+/* Phase 4 : Alice signe, Bob verifie avec la clef publique sign recue d'Alice (contact alice/signature). */
+static void test_signatures(utilisateur_t *alice, utilisateur_t *bob, utilisateur_t *charlie) {
+    VERIF(signer(alice, "message.txt", "signature", "message.sig", NULL) == CMD_SUCCES);
+    VERIF(verifier(bob, "message.txt", "message.sig", "alice/signature", NULL) == CMD_SUCCES);
+
+    /* document modifie d'un seul octet : signature rejetee */
+    const char modifie[] = "Rendez-vous à 15h, salle « Turing » — été 2026 ✓\n";
+    VERIF(ecrire_fichier("message_modifie.txt", (const uint8_t *)modifie, sizeof modifie - 1));
+    VERIF(verifier(bob, "message_modifie.txt", "message.sig", "alice/signature", NULL) == CMD_ERREUR_SIGNATURE);
+
+    /* mauvaise clef de signature, ou clef de chiffrement a la place d'une clef sign */
+    VERIF(newkeys(charlie, "signe", CLEF_SIGN, 28));
+    VERIF(executer(cmd_savepub, charlie, "savepub", "signe", "charlie_signe.b64", NULL) == CMD_SUCCES);
+    VERIF(recevoir_clef(bob, "charlie_signe.b64", "charlie", "signe") == CONTACTS_SUCCES);
+    VERIF(verifier(bob, "message.txt", "message.sig", "charlie/signe", NULL) == CMD_ERREUR_SIGNATURE);
+    VERIF(verifier(bob, "message.txt", "message.sig", "alice/perso", NULL) == CMD_ERREUR_TYPE);
+
+    /* digest chiffre pour Bob (sa clef publique crypt) puis signe : seul Bob peut verifier */
+    VERIF(signer(alice, "message.txt", "signature", "message_bob.sig", "bob/travail") == CMD_SUCCES);
+    VERIF(verifier(bob, "message.txt", "message_bob.sig", "alice/signature", "bob") == CMD_SUCCES);
+    VERIF(recevoir_clef(charlie, "alice_signature.b64", "alice", "signature") == CONTACTS_SUCCES);
+    VERIF(verifier(charlie, "message.txt", "message_bob.sig", "alice/signature", "charlie") != CMD_SUCCES);
+
+    /* document chiffre puis signe (sujet : « avec un document chiffre on agit de la meme maniere ») */
+    VERIF(executer(cmd_crypt, alice, "crypt", "message.txt", "pour_bob.bin", "bob/travail") == RSA_SUCCES);
+    VERIF(signer(alice, "pour_bob.bin", "signature", "pour_bob.sig", NULL) == CMD_SUCCES);
+    VERIF(verifier(bob, "pour_bob.bin", "pour_bob.sig", "alice/signature", NULL) == CMD_SUCCES);
+    VERIF(executer(cmd_uncrypt, bob, "uncrypt", "pour_bob.bin", "pour_bob.txt", "bob") == RSA_SUCCES);
+    VERIF(fichiers_egaux("message.txt", "pour_bob.txt"));
+}
+
+static int64_t total_tokens(const registre_t *reg) {
+    int64_t total = 0;
+    for (int i = 0; i <= REG_NB_UTILISATEURS; i++) total += reg->comptes[i].solde;
+    return total;
+}
+
+/* Phase 5 : Alice (user1) fait certifier ses clefs ; Bob consulte le registre avant de s'en servir. */
+static void test_registre(utilisateur_t *alice, utilisateur_t *bob) {
+    registre_t ac, relu;   /* autorite de certification commune */
+    char mineur[BC_NOM_TAILLE];
+    size_t ajoutees = 0, ignorees = 0, nb_tx = 0, refusees = 0;
+    bc_etat_clef_t etat;
+    rsaKey_t recue;
+    remove("journal_alice.txt");
+    remove("journal_charlie.txt");
+    if (!VERIF(registre_initialiser(&ac, BC_DIFFICULTE, 2026) == BC_SUCCES)) return;
+    const int64_t total = total_tokens(&ac);
+
+    VERIF(certif_requete(&alice->table, "perso", CERTIF_DECLARATION, "journal_alice.txt", DATE, NULL) == CMD_SUCCES);
+    VERIF(certif_requete(&alice->table, "signature", CERTIF_DECLARATION, "journal_alice.txt", DATE + 1, NULL) == CMD_SUCCES);
+    VERIF(registre_importer(&ac, "user1", "journal_alice.txt", &ajoutees, NULL) == BC_SUCCES && ajoutees == 2);
+
+    /* usurpation : Charlie (user3) declare la clef publique d'Alice sous son nom */
+    entree_clef_t usurpee = alice->clefs[0];
+    snprintf(usurpee.id, sizeof usurpee.id, "%s", "faux");
+    usurpee.a_priv = false;
+    table_clefs_t table_charlie = { &usurpee, 1, 1, NULL };
+    VERIF(certif_requete(&table_charlie, "faux", CERTIF_DECLARATION, "journal_charlie.txt", DATE + 2, NULL) == CMD_SUCCES);
+    VERIF(registre_importer(&ac, "user3", "journal_charlie.txt", &ajoutees, NULL) == BC_SUCCES && ajoutees == 1);
+    VERIF(registre_miner(&ac, mineur, &nb_tx, &refusees) == BC_SUCCES && nb_tx == 2 && refusees == 1);
+    VERIF(ac.comptes[3].solde == 100 + (strcmp(mineur, "user3") == 0 ? REG_RECOMPENSE : 0));   /* rembourse */
+
+    /* Bob verifie que la clef recue par mail appartient a Alice et qu'elle est valide */
+    VERIF(contacts_resoudre(&bob->contacts, "alice/perso", CONTACT_CRYPT, &recue) == CONTACTS_SUCCES);
+    VERIF(bc_etat_clef(&ac.chaine, &recue, &etat) == 1);
+    VERIF(strcmp(etat.proprietaire, "user1") == 0 && strcmp(etat.keyid, "perso") == 0 && !etat.revoquee);
+    VERIF(etat.date_creation == DATE && etat.type == CLEF_CRYPT);
+    VERIF(contacts_resoudre(&bob->contacts, "alice/signature", CONTACT_SIGN, &recue) == CONTACTS_SUCCES);
+    VERIF(bc_etat_clef(&ac.chaine, &recue, &etat) == 1 && etat.type == CLEF_SIGN && strcmp(etat.proprietaire, "user1") == 0);
+
+    /* Alice revoque sa clef perso ; le journal est relu sans doublon */
+    VERIF(certif_requete(&alice->table, "perso", CERTIF_REVOCATION, "journal_alice.txt", DATE + 10, NULL) == CMD_SUCCES);
+    VERIF(registre_importer(&ac, "user1", "journal_alice.txt", &ajoutees, &ignorees) == BC_SUCCES);
+    VERIF(ajoutees == 1 && ignorees == 2);
+    VERIF(registre_miner(&ac, mineur, &nb_tx, &refusees) == BC_SUCCES && nb_tx == 1 && refusees == 0);
+    VERIF(contacts_resoudre(&bob->contacts, "alice/perso", CONTACT_CRYPT, &recue) == CONTACTS_SUCCES);
+    VERIF(bc_etat_clef(&ac.chaine, &recue, &etat) == 1 && etat.revoquee && etat.date_revocation == DATE + 10);
+
+    /* chaine integre, enregistree puis relue a l'identique, tokens conserves */
+    VERIF(bc_verifier(&ac.chaine, NULL, NULL) == BC_SUCCES && ac.chaine.nb == 3);
+    VERIF(total_tokens(&ac) == total);
+    VERIF(registre_sauver(&ac, "registre_integration.txt") == BC_SUCCES);
+    if (VERIF(registre_initialiser(&relu, BC_DIFFICULTE, 1) == BC_SUCCES)) {
+        VERIF(registre_charger(&relu, "registre_integration.txt") == BC_SUCCES);
+        VERIF(bc_verifier(&relu.chaine, NULL, NULL) == BC_SUCCES && relu.chaine.nb == 3);
+        VERIF(bc_etat_clef(&relu.chaine, &recue, &etat) == 1 && etat.revoquee);
+        registre_liberer(&relu);
+    }
+    registre_liberer(&ac);
+}
+
 /* Les contacts sauvegardes puis recharges (section d'Adam pour save/load) servent toujours a chiffrer. */
 static void test_sauvegarde_contacts(utilisateur_t *alice, utilisateur_t *bob) {
     FILE *f = fopen("contacts_bob.bin", "wb");
@@ -185,6 +293,8 @@ int main(void) {
     utilisateur_init(&charlie);
     test_echange(&alice, &bob, &charlie);
     test_sauvegarde_contacts(&alice, &bob);
+    test_signatures(&alice, &bob, &charlie);
+    test_registre(&alice, &bob);
     contacts_liberer(&alice.contacts);
     contacts_liberer(&bob.contacts);
     contacts_liberer(&charlie.contacts);

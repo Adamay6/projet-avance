@@ -59,9 +59,7 @@ PROGRAMMES = {
     "diypg_registre": DIYPG + ["phase5_blockchain/main_registre.c"],
     "test_phase5_adam": DIGEST + ["phase3_interprete/table_clefs.c", "phase5_adam/merkle.c",
                                 "phase5_adam/file_requetes.c", "phase5_adam/tests/test_phase5_adam.c"],
-    "test_integration": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA
-                        + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c",
-                                           "tests/test_integration.c"],
+    "test_integration": DIYPG + ["tests/test_integration.c"],
     "test_commandes_nada": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA
                            + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c",
                                               "phase3_nada/tests_commandes_nada.c"],
@@ -303,6 +301,24 @@ def verifier_registre(chemin):
                  % difficulte, nb_blocs + nb_tx_total)
 
 
+def rejouer_demo():
+    """Rejoue le script de demonstration (phases 1 a 5) : aucune commande en erreur, resultats attendus."""
+    travail = BUILD / "tests" / "demo"
+    if travail.is_symlink() or (travail.exists() and travail.resolve() != ROOT / "build" / "tests" / "demo"):
+        raise RuntimeError("Le dossier de demonstration pointe ailleurs.")
+    if travail.exists():
+        shutil.rmtree(travail)   # signtext exige un fichier de signature libre
+    resultat = lancer("diypg", "demo", "../../../tests/demo.txt", stdout=subprocess.PIPE)
+    texte = resultat.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    attendus = ("Script termine : 0 commande(s) en erreur.", "Signature valide.",
+                "Integrite verifiee", "revoquee le")
+    manquants = [a for a in attendus if a not in texte]
+    if manquants:
+        print(texte, end="", flush=True)
+        raise RuntimeError("La demonstration ne donne pas : " + ", ".join(manquants))
+    bilan_python("Verification Python - demonstration diypg (phases 1 a 5)", len(attendus))
+
+
 def tester():
     print("\n=== Phase 1 ===", flush=True)
     reference_base64()
@@ -336,6 +352,7 @@ def tester():
     verifier_registre(BUILD / "tests" / "phase5" / "registre_reference.txt")
     print("\n=== Integration ===", flush=True)
     lancer("test_integration", "integration")
+    rejouer_demo()
     recapitulatif()
     if any(echecs for _, _, echecs in BILANS):
         raise RuntimeError("Des controles ont echoue (voir le recapitulatif).")

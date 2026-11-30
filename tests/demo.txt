@@ -1,0 +1,55 @@
+# Demonstration de DIYPG (phases 1 a 5), a rejouer depuis build/tests/demo :
+#   ../../bin/diypg ../../../tests/demo.txt
+# Les menus (addcontact, registre) lisent leurs reponses sur les lignes qui suivent la commande.
+#
+# Phases 2 et 3 : clefs GMP, chiffrement par blocs, Base64 pour l'envoi par mail
+newkeys alice crypt
+newkeys alice_sign sign
+listkeys
+show alice pub
+crypt ../../../phase3_interprete/tests/message.txt message.bin alice
+bin-2b64 message.bin message.b64
+b64-2bin message.b64 recu.bin
+uncrypt recu.bin recu.txt alice
+savepub alice alice.b64
+# Phase 3 (V2) : contact et chiffrement vers sa clef publique
+addcontact bob
+Martin
+Bob
+collegue
+addkeys bob
+travail
+crypt
+10001
+100040003
+listcontacts
+crypt ../../../phase3_interprete/tests/message.txt pour_bob.bin bob
+# Phase 4 : signature et verification
+signtext ../../../phase3_interprete/tests/message.txt alice_sign message.sig
+verifysign ../../../phase3_interprete/tests/message.txt message.sig alice_sign
+# Phases 4 et 5 : certification des clefs dans la blockchain
+certify alice
+certify alice_sign
+registre demo_registre.txt
+2
+user1
+
+3
+1
+8
+user1
+6
+0
+# Revocation de la clef alice : la blockchain l'enregistre
+revoke alice
+registre demo_registre.txt
+2
+user1
+
+3
+8
+user1
+6
+0
+save demo.sav
+quit

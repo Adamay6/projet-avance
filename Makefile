@@ -92,10 +92,6 @@ $(BIN)/test_commandes_nada$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(RSA) $(GMP_RSA) $(
                                   $(CONTACTS_ADAM) phase3_adam/contacts_interpreteur.c phase3_nada/tests_commandes_nada.c)
 $(OBJ)/phase3_nada/%.o: CPPFLAGS += $(GMP_CPPFLAGS)
 
-# Integration des phases 1 a 3 : echange de fichiers chiffres entre deux utilisateurs.
-$(BIN)/test_integration$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(RSA) $(GMP_RSA) $(FICHIERS_BLOCS) $(BASE64) $(BASE64_V2) \
-                               $(COMMANDES_NADA) $(CONTACTS_ADAM) phase3_adam/contacts_interpreteur.c tests/test_integration.c)
-$(OBJ)/tests/test_integration.o: CPPFLAGS += $(GMP_CPPFLAGS)
 
 # Interprete complet et programme principal diypg.
 DIYPG_OBJ = $(patsubst %.c,$(OBJ)/%.o,$(RSA) $(GMP_RSA) $(FICHIERS_BLOCS) $(BASE64) $(BASE64_V2) \
@@ -104,6 +100,10 @@ DIYPG_OBJ = $(patsubst %.c,$(OBJ)/%.o,$(RSA) $(GMP_RSA) $(FICHIERS_BLOCS) $(BASE
 $(BIN)/test_interprete$(EXE): $(DIYPG_OBJ) $(OBJ)/phase3_interprete/tests/test_interprete.o
 $(BIN)/diypg$(EXE): $(DIYPG_OBJ) $(OBJ)/phase3_interprete/main_diypg.o
 $(OBJ)/phase3_interprete/%.o: CPPFLAGS += $(GMP_CPPFLAGS)
+
+# Integration des phases 1 a 5 : echanges chiffres et signes, certification des clefs.
+$(BIN)/test_integration$(EXE): $(DIYPG_OBJ) $(OBJ)/tests/test_integration.o
+$(OBJ)/tests/test_integration.o: CPPFLAGS += $(GMP_CPPFLAGS)
 
 # Phase 4 : digest SHA-256 de fichiers, certify / revoke.
 $(BIN)/test_digest$(EXE): $(DIYPG_OBJ) $(OBJ)/phase4_digest/tests/test_digest.o
@@ -162,6 +162,12 @@ test: all test-reference
 	cd build/tests/phase5 && ../../bin/test_blockchain$(EXE)
 	@mkdir -p build/tests/integration
 	cd build/tests/integration && ../../bin/test_integration$(EXE)
+	@rm -rf build/tests/demo && mkdir -p build/tests/demo
+	cd build/tests/demo && ../../bin/diypg$(EXE) ../../../tests/demo.txt > demo_sortie.txt
+	cd build/tests/demo && grep -q "Script termine : 0 commande(s) en erreur." demo_sortie.txt && \
+	  grep -q "Signature valide." demo_sortie.txt && grep -q "Integrite verifiee" demo_sortie.txt && \
+	  grep -q "revoquee le" demo_sortie.txt
+	@echo "BILAN Integration - demonstration diypg : 4 verifications, 0 echecs."
 
 test-reference: $(BIN)/test_base64$(EXE)
 	@mkdir -p build/tests/reference
