@@ -12,6 +12,7 @@
 #include "../phase3_nada/commandes_nada.h"   /* crypt, uncrypt, show, savepub */
 #include "../phase4_adam/signature.h"       /* signtext, verifysign */
 #include "../phase4_digest/certification.h"  /* certify, revoke (phase 4) */
+#include "../phase5_blockchain/menu_registre.h"   /* registre (phase 5) */
 
 static const uint8_t signature_sauvegarde[8] = {'D', 'Y', 'S', 'A', 'V', 'E', '0', '1'};
 
@@ -196,6 +197,19 @@ static int cmd_certification(interprete_t *it, int argc, char **argv, FILE *sort
     return res;
 }
 
+/* ---------- registre : menu de la blockchain sur les requetes de certify / revoke (phase 5) ---------- */
+
+static int cmd_registre(interprete_t *it, int argc, char **argv, FILE *entree, FILE *sortie) {
+    registre_t reg;
+    if (argc > 2) return CMD_ERREUR_SYNTAXE;
+    const char *fichier = argc == 2 ? argv[1] : REG_FICHIER;
+    int res = registre_initialiser(&reg, BC_DIFFICULTE, 0);
+    if (res == BC_SUCCES) res = registre_ouvrir(&reg, fichier, sortie);
+    if (res == BC_SUCCES) res = registre_menu(&reg, fichier, it->requetes, entree, sortie);
+    registre_liberer(&reg);
+    return res;
+}
+
 static void aide(FILE *sortie) {
     fputs("Commandes :\n"
           "  quit                                  quitter\n"
@@ -215,6 +229,7 @@ static void aide(FILE *sortie) {
           "  addcontact <id> | modifycontact <id> | rmcontact <id>\n"
           "  addkeys <id ou nom>                   ajouter une clef publique a un contact\n"
           "  certify <keyid> | revoke <keyid>      requete de certification / revocation d'une clef\n"
+          "  registre [<fichier>]                  menu de la blockchain (transactions, minage, integrite)\n"
           "  signtext <filein> <keyid> <fileout> [<clef_crypt>]   signer un fichier\n"
           "  verifysign <filein> <filesign> <keyid> [<clef_crypt>] verifier une signature\n"
           "<keyid> : clef de l'utilisateur, contact/clef, ou contact s'il n'a qu'une clef.\n", sortie);
@@ -244,6 +259,7 @@ int interprete_executer(interprete_t *it, int argc, char **argv, FILE *entree, F
     if (strcmp(nom, "load") == 0) return cmd_save_load(it, argc, argv, 0);
     if (strcmp(nom, "certify") == 0) return cmd_certification(it, argc, argv, sortie, CERTIF_DECLARATION);
     if (strcmp(nom, "revoke") == 0) return cmd_certification(it, argc, argv, sortie, CERTIF_REVOCATION);
+    if (strcmp(nom, "registre") == 0) return cmd_registre(it, argc, argv, entree, sortie);
     if (strcmp(nom, "signtext") == 0) return cmd_signtext(&it->table, argc, argv);
     if (strcmp(nom, "verifysign") == 0) {
         res = cmd_verifysign(&it->table, argc, argv);
@@ -277,6 +293,7 @@ int interprete_ligne(interprete_t *it, char *ligne, FILE *entree, FILE *sortie) 
 }
 
 const char *interprete_message(int code) {
+    if (code <= BC_ERREUR_PARAMETRE && code >= BC_ERREUR_COMPTE) return bc_message(code);   /* phase 5 */
     if (code <= CONTACTS_ERREUR_PARAMETRE) return contacts_message_erreur(code);
     switch (code) {
     case CMD_SUCCES: return "Succes.";

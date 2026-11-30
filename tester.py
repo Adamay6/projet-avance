@@ -31,7 +31,9 @@ DIGEST = ["phase4_digest/" + nom + ".c" for nom in ("sha256", "sha256_utils", "d
 CONTACTS_ADAM = ["phase3_adam/contacts.c", "phase3_adam/contacts_io.c",
                  "phase3_adam/contacts_commandes.c"]
 DIYPG = (RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA + INTERPRETE
-         + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c"] + DIGEST + ["phase4_adam/signature.c"])
+         + CONTACTS_ADAM + ["phase3_adam/contacts_interpreteur.c"] + DIGEST + ["phase4_adam/signature.c"]
+         + ["phase5_adam/merkle.c", "phase5_adam/file_requetes.c"]
+         + ["phase5_blockchain/" + nom + ".c" for nom in ("blockchain", "registre", "menu_registre")])
 PROGRAMMES = {
     "test_phase1": COMMUN + ["phase1_adam/tests_chiffrement.c",
                            "phase1_loann/tests_base64.c",
@@ -52,6 +54,8 @@ PROGRAMMES = {
     "diypg": DIYPG + ["phase3_interprete/main_diypg.c"],
     "test_digest": DIYPG + ["phase4_digest/tests/test_digest.c"],
     "test_signatures": DIYPG + ["phase4_adam/tests/test_signatures.c"],
+    "test_blockchain": DIYPG + ["phase5_blockchain/tests/test_blockchain.c"],
+    "diypg_registre": DIYPG + ["phase5_blockchain/main_registre.c"],
     "test_phase5_adam": DIGEST + ["phase3_interprete/table_clefs.c", "phase5_adam/merkle.c",
                                 "phase5_adam/file_requetes.c", "phase5_adam/tests/test_phase5_adam.c"],
     "test_integration": RSA + GMP_RSA + FICHIERS_BLOCS + BASE64 + BASE64_V2 + COMMANDES_NADA
@@ -67,7 +71,8 @@ PROGRAMMES = {
 }
 # Programmes qui ont besoin de la bibliotheque GMP.
 AVEC_GMP = {"test_gmp_rsa", "test_fichiers_blocs", "test_phase2_loann", "test_commandes_nada",
-            "test_integration", "test_interprete", "diypg", "test_digest", "test_signatures"}
+            "test_integration", "test_interprete", "diypg", "test_digest", "test_signatures",
+            "test_blockchain", "diypg_registre"}
 
 
 def configurer_affichage_utf8():
@@ -212,6 +217,46 @@ def verifier_digest(dossier):
     print("Digest SHA-256 : fichier et %d requetes conformes a hashlib." % len(lignes), flush=True)
 
 
+def verifier_registre(chemin):
+    """Recalcule avec hashlib, sans le code C, les hash du registre : blocs, transactions, Merkle."""
+    import hashlib
+    h = lambda texte: hashlib.sha256(texte.encode("utf-8")).hexdigest()
+
+    def merkle(feuilles):
+        niveau = list(feuilles)
+        while len(niveau) > 1:
+            if len(niveau) % 2:
+                niveau.append(niveau[-1])
+            niveau = [h(niveau[i] + niveau[i + 1]) for i in range(0, len(niveau), 2)]
+        return niveau[0]
+
+    lignes = chemin.read_text(encoding="utf-8").splitlines()
+    difficulte = int(lignes[1].split()[1])
+    position = next(i for i, l in enumerate(lignes) if l.startswith("BLOCS "))
+    precedent, nb_tx_total = "0" * 64, 0
+    nb_blocs = int(lignes[position].split()[1])
+    position += 1
+    for numero in range(nb_blocs):
+        _, index, date, prec, racine, nonce, mineur, nb_tx, empreinte = lignes[position].split()
+        position += 1
+        txids = []
+        for _ in range(int(nb_tx)):
+            _, emetteur, montant, txid, requete = lignes[position].split(" ", 4)
+            position += 1
+            tete, digest = requete.rsplit(" ", 1)
+            if h(tete) != digest or h(emetteur + " " + montant + " " + requete) != txid:
+                raise RuntimeError("Transaction incorrecte dans le bloc %d du registre." % numero)
+            txids.append(txid)
+        attendue = merkle(txids) if txids else h("Genesis")
+        texte = " ".join((index, date, prec, racine, nb_tx, mineur, nonce))
+        if (int(index) != numero or prec != precedent or racine != attendue or h(texte) != empreinte
+                or (numero > 0 and not empreinte.startswith("0" * difficulte))):
+            raise RuntimeError("Bloc %d du registre incorrect." % numero)
+        precedent, nb_tx_total = empreinte, nb_tx_total + len(txids)
+    print("Registre : %d blocs et %d transactions conformes a hashlib (Merkle, chainage, difficulte %d)."
+          % (nb_blocs, nb_tx_total, difficulte), flush=True)
+
+
 def tester():
     reference_base64()
     lancer("test_cles", "cles", 10000, 20261015)
@@ -240,6 +285,9 @@ def tester():
     lancer("test_signatures", "phase4_adam")
     print("\nTous les tests de la phase 4 sont passes.", flush=True)
     lancer("test_phase5_adam", "phase5_adam")
+    lancer("test_blockchain", "phase5")
+    verifier_registre(BUILD / "tests" / "phase5" / "registre_reference.txt")
+    print("\nTous les tests de la phase 5 sont passes.", flush=True)
     lancer("test_integration", "integration")
     print("\nTous les tests d'integration sont passes.", flush=True)
 

@@ -32,13 +32,15 @@ INTERPRETE = phase3_interprete/interprete.c
 DIGEST = phase4_digest/sha256.c phase4_digest/sha256_utils.c phase4_digest/digest.c phase4_digest/certification.c
 SIGNATURE_ADAM = phase4_adam/signature.c
 REGISTRE_ADAM = phase5_adam/merkle.c phase5_adam/file_requetes.c
+BLOCKCHAIN = phase5_blockchain/blockchain.c phase5_blockchain/registre.c phase5_blockchain/menu_registre.c
 CONTACTS_ADAM = phase3_adam/contacts.c phase3_adam/contacts_io.c phase3_adam/contacts_commandes.c
 TESTS_CONTACTS = $(BIN)/test_contacts$(EXE) $(BIN)/test_contacts_memoire$(EXE) \
                  $(BIN)/rejouer_contacts$(EXE)
 TESTS_GMP = $(BIN)/test_gmp_rsa$(EXE) $(BIN)/test_fichiers_blocs$(EXE) \
             $(BIN)/test_phase2_loann$(EXE) $(BIN)/test_commandes_nada$(EXE) \
             $(BIN)/test_integration$(EXE) $(BIN)/test_interprete$(EXE) $(BIN)/diypg$(EXE) \
-            $(BIN)/test_digest$(EXE) $(BIN)/test_signatures$(EXE)
+            $(BIN)/test_digest$(EXE) $(BIN)/test_signatures$(EXE) $(BIN)/test_blockchain$(EXE) \
+            $(BIN)/diypg_registre$(EXE)
 COMMUN = $(RSA) $(CHIFFREMENT) $(BASE64)
 SOURCES = $(COMMUN) $(TESTS_MODULES) phase1_malek/phase1.c phase1_malek/main_phase1.c \
           phase1_nada/phase1/test_cles.c phase1_nada/phase1/test_maxprime.c \
@@ -51,7 +53,8 @@ SOURCES = $(COMMUN) $(TESTS_MODULES) phase1_malek/phase1.c phase1_malek/main_pha
           tests/test_integration.c $(INTERPRETE) phase3_interprete/tests/test_interprete.c \
           phase3_interprete/main_diypg.c $(DIGEST) phase4_digest/tests/test_digest.c \
           $(SIGNATURE_ADAM) phase4_adam/tests/test_signatures.c \
-          $(REGISTRE_ADAM) phase5_adam/tests/test_phase5_adam.c
+          $(REGISTRE_ADAM) phase5_adam/tests/test_phase5_adam.c $(BLOCKCHAIN) \
+          phase5_blockchain/tests/test_blockchain.c phase5_blockchain/main_registre.c
 
 all: $(BIN)/test_phase1$(EXE) $(BIN)/test_cles$(EXE) $(BIN)/test_maxprime$(EXE) \
      $(BIN)/test_base64$(EXE) $(BIN)/test_regressions$(EXE) $(BIN)/test_io_errors$(EXE) \
@@ -97,7 +100,7 @@ $(OBJ)/tests/test_integration.o: CPPFLAGS += $(GMP_CPPFLAGS)
 # Interprete complet et programme principal diypg.
 DIYPG_OBJ = $(patsubst %.c,$(OBJ)/%.o,$(RSA) $(GMP_RSA) $(FICHIERS_BLOCS) $(BASE64) $(BASE64_V2) \
             $(COMMANDES_NADA) $(INTERPRETE) $(CONTACTS_ADAM) phase3_adam/contacts_interpreteur.c \
-            $(DIGEST) $(SIGNATURE_ADAM))
+            $(DIGEST) $(SIGNATURE_ADAM) $(REGISTRE_ADAM) $(BLOCKCHAIN))
 $(BIN)/test_interprete$(EXE): $(DIYPG_OBJ) $(OBJ)/phase3_interprete/tests/test_interprete.o
 $(BIN)/diypg$(EXE): $(DIYPG_OBJ) $(OBJ)/phase3_interprete/main_diypg.o
 $(OBJ)/phase3_interprete/%.o: CPPFLAGS += $(GMP_CPPFLAGS)
@@ -110,6 +113,10 @@ $(OBJ)/phase4_adam/signature.o: CPPFLAGS += $(GMP_CPPFLAGS)
 
 $(BIN)/test_phase5_adam$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(DIGEST) phase3_interprete/table_clefs.c \
                                $(REGISTRE_ADAM) phase5_adam/tests/test_phase5_adam.c)
+
+# Phase 5 : blockchain, registre (comptes, minage), menu et programme diypg_registre.
+$(BIN)/test_blockchain$(EXE): $(DIYPG_OBJ) $(OBJ)/phase5_blockchain/tests/test_blockchain.o
+$(BIN)/diypg_registre$(EXE): $(DIYPG_OBJ) $(OBJ)/phase5_blockchain/main_registre.o
 
 $(BIN)/test_contacts$(EXE): $(patsubst %.c,$(OBJ)/%.o,$(CONTACTS_ADAM) phase3_adam/contacts_interpreteur.c phase3_adam/tests/test_contacts.c)
 
@@ -153,6 +160,8 @@ test: all test-reference
 	cd build/tests/phase4_adam && ../../bin/test_signatures$(EXE)
 	@mkdir -p build/tests/phase5_adam
 	cd build/tests/phase5_adam && ../../bin/test_phase5_adam$(EXE)
+	@mkdir -p build/tests/phase5
+	cd build/tests/phase5 && ../../bin/test_blockchain$(EXE)
 	@mkdir -p build/tests/integration
 	cd build/tests/integration && ../../bin/test_integration$(EXE)
 

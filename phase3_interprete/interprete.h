@@ -6,7 +6,8 @@
 /// crypt / uncrypt <fileIn> <fileOut> <keyid>, bin-2b64 / b64-2bin <filein> <fileout>,
 /// save [<fileout>], savepub <keyid> <file>, load [<filein>], show <keyid> ["pub"] ["priv"],
 /// les commandes de contacts d'Adam (listcontacts, addcontact, modifycontact, addkeys,
-/// rmcontact, rmkeys contact/clef), et en phase 4 certify, revoke, signtext et verifysign.
+/// rmcontact, rmkeys contact/clef), en phase 4 certify, revoke, signtext et verifysign,
+/// et en phase 5 registre (menu de la blockchain qui archive les requetes de certify / revoke).
 #ifndef INTERPRETE_H
 #define INTERPRETE_H
 
