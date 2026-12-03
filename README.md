@@ -97,7 +97,7 @@ Les exécutables sont dans `build/bin` :
 - `test_phase2_loann` : phase 2 (Loann), export et import des clefs publiques, fichiers chiffrés en Base64 ;
 - `test_commandes_nada` : phase 3 (Nada), commandes `show`, `crypt`, `uncrypt` et `savepub`, avec des clefs de contacts ;
 - `test_contacts`, `test_contacts_memoire`, `rejouer_contacts` : phase 3 (Adam), contacts V2, échecs d'allocation simulés et scénario de commandes rejoué ;
-- `test_integration` : intégration des phases 1 à 3, échange de fichiers chiffrés entre deux utilisateurs ;
+- `test_integration` : échanges de fichiers chiffrés et signés, certification et révocation des clefs sur les cinq phases ;
 - `test_interprete` : phase 3, table des clefs, commandes V1, sauvegarde chiffrée et boucle de lecture ;
 - `diypg` : **le programme principal** de l'application (voir [Lancer DIYPG](#lancer-diypg)) ;
 - `test_digest` : phase 4, digest SHA-256 de fichiers, requêtes `certify` et `revoke` ;
@@ -206,8 +206,8 @@ Le lanceur Python relit toutes les lignes `BILAN`, y compris celles de ses propr
 === Recapitulatif des tests ===
   Phase 1 - Base64                                       9 verifications, 0 echecs
   ...
-  Integration - phases 1 a 5                           101 verifications, 0 echecs
-RECAPITULATIF : 28 bilans, 220885 verifications, 0 echecs.
+  Integration - phases 1 a 5                           123 verifications, 0 echecs
+RECAPITULATIF : 28 bilans, 220927 verifications, 0 echecs.
 ```
 
 La suite a été exécutée localement sous Windows x64 avec GCC 16.2.0. Les résultats des vérifications Windows, Linux et macOS sont à consulter dans l'onglet Actions du dépôt pour le commit testé.
@@ -348,7 +348,7 @@ Ils sont compris dans `python3 tester.py` et `make test` :
 2. Bob chiffre avec `crypt` vers `alice` ou `alice/perso`, convertit en Base64 pour le mail, Alice repasse en binaire et déchiffre avec `uncrypt` ; idem dans l'autre sens, sur 0 à 100003 octets et un texte UTF-8 ;
 3. un tiers ne lit pas le message, une pièce jointe abîmée ne redonne jamais le clair, une clef `sign` reçue ne sert pas à chiffrer ; l'annuaire sauvegardé puis rechargé sert toujours à chiffrer ;
 4. **phase 4** : Alice signe, Bob vérifie avec la clef `sign` reçue ; un document modifié d'un octet, une mauvaise clef ou une clef `crypt` sont refusés ; un digest chiffré pour Bob n'est vérifiable que par lui ; un document chiffré puis signé est vérifié puis déchiffré ;
-5. **phase 5** : Alice fait certifier ses deux clefs ; Charlie, qui déclare la clef d'Alice sous son nom, est refusé et remboursé ; Bob vérifie dans le registre que la clef reçue appartient à Alice et n'est pas révoquée ; après la révocation par Alice, Bob la voit révoquée ; la chaîne reste intègre, relue à l'identique, et le total des tokens ne change pas.
+5. **Phase 5**. Alice fait certifier ses deux clefs. La déclaration de Charlie est refusée et remboursée. Bob vérifie le propriétaire et l'état des clefs dans le registre. Alice demande ensuite leur révocation. Après rechargement, les deux demandes gardent leur ordre en file, puis sont minées. Le même journal peut être réimporté avant et après le minage sans nouveau débit. Bob retrouve les deux révocations dans une chaîne intègre, et le total des tokens est conservé.
 
 Le test crée les clefs avec `gen_keys_gmp` et range les clefs reçues avec l'API des contacts, sans passer par les menus de saisie.
 
@@ -455,7 +455,7 @@ Une autorité de certification est simulée par une blockchain : chaque déclara
 
 `merkle_racine` reçoit les empreintes de 32 octets dans l'ordre des transactions. À chaque niveau, elle hache les paires écrites en hexadécimal minuscule, sans séparateur, en répétant la dernière empreinte si le nombre est impair. Avec une seule feuille, la racine est cette feuille. Pour un bloc vide comme le Genesis, la représentation de la racine relève du format de bloc.
 
-`file_requetes_charger` relit le journal produit par `certify` et `revoke`. Les demandes valides sont mises en file dans l'ordre du fichier. Si une ligne est invalide, la fonction donne son numéro et conserve la file précédente. Le chargement laisse le journal intact. L'empreinte d'une demande sert à contrôler sa ligne. L'identifiant d'une transaction dépendra de son format dans la blockchain.
+`file_requetes_charger` relit le journal produit par `certify` et `revoke`. Les demandes valides sont mises en file dans l'ordre du fichier. Si une ligne est invalide, la fonction donne son numéro et conserve la file précédente. Le chargement laisse le journal intact. L'empreinte d'une demande sert à contrôler sa ligne. Le `txid` est le SHA-256 du nom de l'émetteur, de son adresse mail, du montant payé et de la ligne complète de la demande, dans cet ordre.
 
 `test_phase5_adam` est lancé par `make test` et `python tester.py`. Il compare les racines à des valeurs de référence et vérifie la lecture des quatre types de demandes, l'ordre de la file et le rejet des lignes altérées.
 

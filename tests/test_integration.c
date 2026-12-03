@@ -205,21 +205,33 @@ static int64_t total_tokens(const registre_t *reg) {
     return total;
 }
 
+static void verifier_reimportation(registre_t *reg, const char *journal, size_t attendues) {
+    size_t ajoutees = 0, ignorees = 0;
+    size_t en_attente = reg->nb_file, blocs = reg->chaine.nb;
+    int64_t solde_alice = reg->comptes[1].solde;
+    int64_t solde_institution = reg->comptes[0].solde;
+    VERIF(registre_importer(reg, "user1", journal, &ajoutees, &ignorees) == BC_SUCCES);
+    VERIF(ajoutees == 0 && ignorees == attendues);
+    VERIF(reg->nb_file == en_attente && reg->chaine.nb == blocs);
+    VERIF(reg->comptes[1].solde == solde_alice && reg->comptes[0].solde == solde_institution);
+}
+
 /* Phase 5 : Alice (user1) fait certifier ses clefs ; Bob consulte le registre avant de s'en servir. */
 static void test_registre(utilisateur_t *alice, utilisateur_t *bob) {
-    registre_t ac, relu;   /* autorite de certification commune */
+    registre_t ac, relu = {0};   /* autorite de certification commune */
+    const char *journal = "journal_alice.txt";
     char mineur[BC_NOM_TAILLE];
     size_t ajoutees = 0, ignorees = 0, nb_tx = 0, refusees = 0;
     bc_etat_clef_t etat;
     rsaKey_t recue;
-    remove("journal_alice.txt");
+    remove(journal);
     remove("journal_charlie.txt");
     if (!VERIF(registre_initialiser(&ac, BC_DIFFICULTE, 2026) == BC_SUCCES)) return;
     const int64_t total = total_tokens(&ac);
 
-    VERIF(certif_requete(&alice->table, "perso", CERTIF_DECLARATION, "journal_alice.txt", DATE, NULL) == CMD_SUCCES);
-    VERIF(certif_requete(&alice->table, "signature", CERTIF_DECLARATION, "journal_alice.txt", DATE + 1, NULL) == CMD_SUCCES);
-    VERIF(registre_importer(&ac, "user1", "journal_alice.txt", &ajoutees, NULL) == BC_SUCCES && ajoutees == 2);
+    VERIF(certif_requete(&alice->table, "perso", CERTIF_DECLARATION, journal, DATE, NULL) == CMD_SUCCES);
+    VERIF(certif_requete(&alice->table, "signature", CERTIF_DECLARATION, journal, DATE + 1, NULL) == CMD_SUCCES);
+    VERIF(registre_importer(&ac, "user1", journal, &ajoutees, NULL) == BC_SUCCES && ajoutees == 2);
 
     /* usurpation : Charlie (user3) declare la clef publique d'Alice sous son nom */
     entree_clef_t usurpee = alice->clefs[0];
@@ -239,24 +251,50 @@ static void test_registre(utilisateur_t *alice, utilisateur_t *bob) {
     VERIF(contacts_resoudre(&bob->contacts, "alice/signature", CONTACT_SIGN, &recue) == CONTACTS_SUCCES);
     VERIF(bc_etat_clef(&ac.chaine, &recue, &etat) == 1 && etat.type == CLEF_SIGN && strcmp(etat.proprietaire, "user1") == 0);
 
-    /* Alice revoque sa clef perso ; le journal est relu sans doublon */
-    VERIF(certif_requete(&alice->table, "perso", CERTIF_REVOCATION, "journal_alice.txt", DATE + 10, NULL) == CMD_SUCCES);
-    VERIF(registre_importer(&ac, "user1", "journal_alice.txt", &ajoutees, &ignorees) == BC_SUCCES);
-    VERIF(ajoutees == 1 && ignorees == 2);
-    VERIF(registre_miner(&ac, mineur, &nb_tx, &refusees) == BC_SUCCES && nb_tx == 1 && refusees == 0);
-    VERIF(contacts_resoudre(&bob->contacts, "alice/perso", CONTACT_CRYPT, &recue) == CONTACTS_SUCCES);
-    VERIF(bc_etat_clef(&ac.chaine, &recue, &etat) == 1 && etat.revoquee && etat.date_revocation == DATE + 10);
+    /* Les deux révocations restent en file quand le registre est fermé. */
+    VERIF(certif_requete(&alice->table, "perso", CERTIF_REVOCATION, journal, DATE + 10, NULL) == CMD_SUCCES);
+    VERIF(certif_requete(&alice->table, "signature", CERTIF_REVOCATION, journal, DATE + 11, NULL) == CMD_SUCCES);
+    VERIF(registre_importer(&ac, "user1", journal, &ajoutees, &ignorees) == BC_SUCCES);
+    VERIF(ajoutees == 2 && ignorees == 2 && ac.nb_file == 2);
 
-    /* chaine integre, enregistree puis relue a l'identique, tokens conserves */
-    VERIF(bc_verifier(&ac.chaine, NULL, NULL) == BC_SUCCES && ac.chaine.nb == 3);
-    VERIF(total_tokens(&ac) == total);
-    VERIF(registre_sauver(&ac, "registre_integration.txt") == BC_SUCCES);
-    if (VERIF(registre_initialiser(&relu, BC_DIFFICULTE, 1) == BC_SUCCES)) {
-        VERIF(registre_charger(&relu, "registre_integration.txt") == BC_SUCCES);
-        VERIF(bc_verifier(&relu.chaine, NULL, NULL) == BC_SUCCES && relu.chaine.nb == 3);
-        VERIF(bc_etat_clef(&relu.chaine, &recue, &etat) == 1 && etat.revoquee);
-        registre_liberer(&relu);
+    if (VERIF(registre_sauver(&ac, "registre_en_attente.txt") == BC_SUCCES) &&
+        VERIF(registre_initialiser(&relu, BC_DIFFICULTE, 1) == BC_SUCCES) &&
+        VERIF(registre_charger(&relu, "registre_en_attente.txt") == BC_SUCCES)) {
+        VERIF(relu.chaine.nb == ac.chaine.nb);
+        VERIF(relu.comptes[1].solde == ac.comptes[1].solde && relu.comptes[0].solde == ac.comptes[0].solde);
+        if (VERIF(relu.nb_file == 2 && ac.nb_file == 2)) {
+            for (size_t i = 0; i < relu.nb_file; i++)
+                VERIF(strcmp(relu.file[i].txid, ac.file[i].txid) == 0);
+        }
+        verifier_reimportation(&relu, journal, 4);
+
+        VERIF(registre_miner(&relu, mineur, &nb_tx, &refusees) == BC_SUCCES && nb_tx == 2 && refusees == 0);
+        const bc_bloc_t *bloc = bc_dernier(&relu.chaine);
+        VERIF(relu.nb_file == 0 && relu.chaine.nb == 3);
+        if (VERIF(bloc != NULL && bloc->nb_tx == 2 && ac.nb_file == 2)) {
+            const char *codes[] = {"RCK", "RSK"};
+            for (size_t i = 0; i < bloc->nb_tx; i++) {
+                const bc_transaction_t *tx = &bloc->tx[i];
+                VERIF(strcmp(tx->txid, ac.file[i].txid) == 0);
+                VERIF(strcmp(certif_code(tx->demande.action, tx->demande.type), codes[i]) == 0);
+            }
+        }
+        VERIF(bc_verifier(&relu.chaine, NULL, NULL) == BC_SUCCES);
+        VERIF(total_tokens(&relu) == total);
+
+        /* Après redémarrage, Bob retrouve les deux révocations. */
+        if (VERIF(registre_sauver(&relu, "registre_integration.txt") == BC_SUCCES) &&
+            VERIF(registre_charger(&relu, "registre_integration.txt") == BC_SUCCES)) {
+            verifier_reimportation(&relu, journal, 4);
+            VERIF(registre_miner(&relu, NULL, NULL, NULL) == BC_ERREUR_FILE_VIDE);
+            VERIF(bc_verifier(&relu.chaine, NULL, NULL) == BC_SUCCES && relu.chaine.nb == 3);
+            VERIF(contacts_resoudre(&bob->contacts, "alice/perso", CONTACT_CRYPT, &recue) == CONTACTS_SUCCES &&
+                  bc_etat_clef(&relu.chaine, &recue, &etat) == 1 && etat.revoquee && etat.date_revocation == DATE + 10);
+            VERIF(contacts_resoudre(&bob->contacts, "alice/signature", CONTACT_SIGN, &recue) == CONTACTS_SUCCES &&
+                  bc_etat_clef(&relu.chaine, &recue, &etat) == 1 && etat.revoquee && etat.date_revocation == DATE + 11);
+        }
     }
+    registre_liberer(&relu);
     registre_liberer(&ac);
 }
 
